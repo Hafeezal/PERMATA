@@ -76,14 +76,14 @@
        jika file ter-upload di salah satu lokasi). -->
   <script>
     (function () {
-      var V = '20261129';
+      var V = '20261129b';
       var files = ['data', 'proper-data', 'state', 'readiness', 'components', 'charts', 'navigation',
         'dashboard', 'proper', 'criteria', 'perca', 'iso14001', 'evidence-center', 'monitoring', 'audit', 'ai-rag', 'predictive', 'motion', 'app'];
       var i = 0;
       function next() {
         if (i >= files.length) return;
         var name = files[i++];
-        var paths = ['js/' + name + '.js?v=' + V, name + '.js?v=' + V];
+        var paths = [name + '.js?v=' + V, 'js/' + name + '.js?v=' + V];
         (function tryLoad(n) {
           var s = document.createElement('script');
           s.src = paths[n];
