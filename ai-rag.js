@@ -1,198 +1,171 @@
-/* PERMATA - AI Regulatory Assistant (RAG Engine)
- * Modul Retrieval-Augmented Generation berbasis dokumen regulasi lingkungan,
- * kriteria PROPER Permen LH 7/2025, pedoman PERCA Pertamina, dan Baku Mutu Lingkungan.
+/* PERMATA - AI Regulatory Assistant (Gemini LLM + RAG Engine + Help Center PERMATA)
+ * Terhubung ke Vercel Serverless Function (/api/chat) dengan Google Gemini API,
+ * diperkuat korpus regulasi lingkungan terindeks, peta menu Help Center, dan data live PERMATA.
  */
 (function (global) {
   const P = global.PERMATA = global.PERMATA || {};
   const ui = P.ui;
 
   // ==============================================================
-  // 1. RAG KNOWLEDGE CORPUS (Bank Data Dokumen Regulasi Lingkungan)
+  // 1. PETA MENU PERMATA (HELP CENTER NAVIGATION MAP)
+  // ==============================================================
+  const APP_ROUTES = [
+    { id: 'dashboard', label: 'Overview Dashboard', hash: '#/dashboard', icon: 'layout-dashboard',
+      desc: 'Ringkasan kinerja lingkungan, grafik PROPER, PERCA, ISO 14001, pemantauan baku mutu, dan perhatian prioritas.' },
+    { id: 'proper', label: 'PROPER Monitoring', hash: '#/proper/kriteria', icon: 'award',
+      desc: 'Evaluasi 11 kriteria ketaatan & 7 kelompok beyond compliance PROPER (Permen LH/BPLH 7/2025), contoh penerapan, dan Evidence Center per kriteria.' },
+    { id: 'perca', label: 'PERCA Monitoring', hash: '#/perca', icon: 'scale',
+      desc: 'Penilaian 5 aspek kinerja lingkungan Pertamina (Dokumen Lingkungan, Air, Limbah B3, Udara, Pemulihan & Gakkum) serta Evidence Center per aspek.' },
+    { id: 'iso14001', label: 'ISO 14001 Monitoring', hash: '#/iso14001', icon: 'shield-check',
+      desc: 'Pemantauan Klausul 4–10 ISO 14001:2015 (Konteks, Kepemimpinan, Perencanaan, Dukungan, Operasi, Evaluasi Kinerja, Peningkatan) & Evidence Center.' },
+    { id: 'evidence', label: 'Evidence Center Terpusat', hash: '#/evidence', icon: 'folder-open',
+      desc: 'Pusat penyimpanan dokumen & foto penerapan lintas PROPER, PERCA, dan ISO 14001 dalam 6 kategori (Dokumen Lingkungan, Udara, Air, Limbah B3, B3, Sampah).' },
+    { id: 'monitoring', label: 'Status Lingkungan Kerja', hash: '#/monitoring', icon: 'activity',
+      desc: 'Pemantauan parameter Faktor Fisik (kebisingan multi-area, iklim kerja, pencahayaan, UV), Kimia & Gas (VOC, O2 ruang terbatas), Udara Ambien (PP 22/2021), Emisi Genset, Air Limbah IPAL, dan Inventaris Limbah B3 (Padat, Cair, Gas + masa simpan 90/180/365 hari).' },
+    { id: 'audit', label: 'Tracking Temuan', hash: '#/audit/tracking', icon: 'list-checks',
+      desc: 'Pelaporan ketidaksesuaian lingkungan, grafik status & temuan kritis, sistem reminder temuan OPEN, serta tindak lanjut OPEN → PROCESS → CLOSED.' },
+    { id: 'predictive', label: 'AI Predictive Audit', hash: '#/predictive', icon: 'sparkles',
+      desc: 'Prediksi peringkat PROPER & PERCA berdasarkan jadwal audit pemerintah, serta asesmen kesiapan pengajuan audit ISO 14001 dan rekomendasi kriteria prioritas.' }
+  ];
+
+  // ==============================================================
+  // 2. RAG KNOWLEDGE CORPUS (Bank Data Regulasi Lingkungan Terindeks)
   // ==============================================================
   const KNOWLEDGE_CORPUS = [
     {
       id: 'rag-doc-01',
       title: 'Permen LH/BPLH No. 7 Tahun 2025: Persetujuan Lingkungan & Kewajiban RKL-RPL',
       category: 'proper',
-      categoryLabel: 'Kriteria PROPER',
       reference: 'Permen LH/BPLH 7/2025 Pasal 6 & Lampiran I',
-      snippet: 'Setiap kegiatan usaha wajib memiliki Persetujuan Lingkungan yang valid (AMDAL/UKL-UPL/SPPL) sesuai kapasitas riil operasional. Ketaatan dinilai dari kesesuaian sarana fasilitas, kepemilikan Persetujuan Teknis (Pertek) air limbah dan emisi, SLO (Surat Kelayakan Operasional), serta bukti pelaporan pelaksanaan RKL-RPL setiap semester melalui SIMPEL KLHK.',
-      facilityApp: 'Di Terminal BBM: Pastikan seluruh tangki timbun baru, penambahan pompa BBM, dan renovasi dermaga telah teraddendum dalam Persetujuan Lingkungan. Laporan RKL-RPL semester 1 wajib di-submit sebelum 31 Juli dan semester 2 sebelum 31 Januari.',
-      evidenceRequired: 'Dokumen SK Persetujuan Lingkungan, Pertek, SLO, Tanda Terima SIMPEL KLHK.',
-      keywords: ['persetujuan lingkungan', 'amdal', 'ukl', 'upl', 'rkl', 'rpl', 'pertek', 'slo', 'simpel', 'izin lingkungan', 'ketaatan']
+      snippet: 'Setiap kegiatan usaha wajib memiliki Persetujuan Lingkungan yang valid (AMDAL/UKL-UPL/SPPL) sesuai kapasitas riil operasional, Persetujuan Teknis (Pertek) air limbah & emisi, SLO (Surat Kelayakan Operasional), serta melaporkan pelaksanaan RKL-RPL tiap semester melalui SIMPEL.',
+      facilityApp: 'Di Terminal BBM: pastikan tangki timbun baru, pompa BBM, dan fasilitas tambahan tercakup dalam Persetujuan Lingkungan. Laporan RKL-RPL semester I & II disampaikan tepat waktu melalui SIMPEL.',
+      evidenceRequired: 'SK Persetujuan Lingkungan, Pertek, SLO, Tanda Terima Elektronik SIMPEL.',
+      keywords: ['persetujuan lingkungan', 'amdal', 'ukl', 'upl', 'rkl', 'rpl', 'pertek', 'slo', 'simpel', 'izin lingkungan', 'proper']
     },
     {
       id: 'rag-doc-02',
-      title: 'Permen LH/BPLH No. 7 Tahun 2025: Pengendalian Pencemaran Air & Baku Mutu',
-      category: 'proper',
-      categoryLabel: 'Kriteria PROPER',
-      reference: 'Permen LH/BPLH 7/2025 Pasal 9, Permen LH 19/2010 (Lampiran V) & Permen LH/BPLH 11/2025',
-      snippet: 'Perusahaan wajib memiliki titik penaatan air limbah resmi (outfall) yang tercantum dalam Persetujuan Teknis, alat ukur debit harian, dan melakukan pengujian laboratorium terakreditasi KAN secara berkala. Seluruh hasil uji tidak boleh melampaui baku mutu air limbah dalam Persetujuan Teknis. Air limbah proses depot/terminal minyak (outlet OWS) mengacu Permen LH 19/2010 Lampiran V: pH 6-9, Minyak & Lemak maks 25 mg/L, TOC maks 110 mg/L. Air limbah domestik (STP kantor) mengacu Permen LH/BPLH 11/2025 (menggantikan P.68/2016); nilai bergantung jenis air limbah, media pelepasan, dan debit - gunakan nilai pada Persetujuan Teknis.',
-      facilityApp: 'Di Fuel Terminal Pertamina: Air buangan dari bundwall tangki dan drainase operasional wajib melewati Oil Catcher (separator gravitasi/API separator) sebelum dilepas ke badan air. Pembersihan kerak minyak wajib dicatat di logbook rutin.',
-      evidenceRequired: 'Laporan hasil uji lab KAN 12 bulan berturut-turut, sertifikat kalibrasi flowmeter, sertifikat kompetensi PPPA.',
-      keywords: ['air limbah', 'pencemaran air', 'baku mutu air', 'oil catcher', 'separator', 'ph', 'tss', 'minyak dan lemak', 'cod', 'debit', 'outfall', 'pppa']
+      title: 'Kualitas Air Limbah IPAL / OWS Terminal BBM',
+      category: 'bml',
+      reference: 'Permen LH 19/2010 Lampiran V & Permen LH/BPLH 11/2025',
+      snippet: 'Outlet OWS / IPAL instalasi, depot, dan terminal minyak mengacu Permen LH 19/2010 Lampiran V: pH 6–9, Minyak & Lemak maks 25 mg/L, TOC maks 110 mg/L. Parameter TSS, COD, dan BOD5 mengikuti nilai pada Persetujuan Teknis fasilitas. Air limbah domestik (STP kantor) mengacu Permen LH/BPLH 11/2025 (menggantikan P.68/2016).',
+      facilityApp: 'Di Terminal BBM: air drainase bundwall & loading bay wajib melewati Oil-Water Separator (OWS) dan diuji berkala oleh lab terakreditasi KAN dengan alat ukur debit harian.',
+      evidenceRequired: 'Sertifikat hasil uji lab KAN, logbook debit harian, Persetujuan Teknis air limbah, sertifikat PPPA/POPAL.',
+      keywords: ['air limbah', 'pencemaran air', 'ipal', 'ows', 'oil catcher', 'minyak dan lemak', 'ph', 'tss', 'cod', 'bod', 'toc', 'domestik', 'stp']
     },
     {
       id: 'rag-doc-03',
-      title: 'Permen LH/BPLH No. 7 Tahun 2025: Pengelolaan Limbah B3 & FESTRONIK',
+      title: 'Penyimpanan Limbah B3 & Batas Waktu Penyimpanan (90 / 180 / 365 Hari)',
       category: 'proper',
-      categoryLabel: 'Kriteria PROPER',
-      reference: 'Permen LH/BPLH 7/2025 Pasal 14 & PP 22/2021 Bab VII',
-      snippet: 'Pengelolaan limbah B3 wajib memenuhi: 1) Penyimpanan di TPS Limbah B3 berizin/terintegrasi persetujuan lingkungan dengan fasilitas SOP, simbol & label, eye wash, spill kit; 2) Pencatatan neraca limbah B3 dan logbook harian maksimal 90/180/365 hari; 3) Penyerahan wajib menggunakan manifest elektronik (FESTRONIK) kepada transporter dan pemanfaat/pemusnah berizin KLHK; 4) Pelaporan SIMPEL triwulanan.',
-      facilityApp: 'Di Terminal BBM & SPBU: Limbah B3 dominan meliputi oli bekas genset, filter solar bekas, kain majun terkontaminasi, kemasan pelumas, sludge tangki (tank cleaning), dan aki bekas. Pelanggaran batas waktu simpan atau manifest manual tanpa FESTRONIK otomatis menggugurkan status ketaatan (Potensi PROPER Merah).',
-      evidenceRequired: 'Izin/Rincian Teknis TPS B3, Logbook & Neraca Limbah B3 Triwulan, Manifest FESTRONIK, MoU pihak ketiga & izin KLHK yang masih berlaku.',
-      keywords: ['limbah b3', 'tps b3', 'festronik', 'neraca limbah', 'manifest', 'oli bekas', 'sludge', 'majun', 'tumpahan', 'spill kit', 'simpel b3', 'merah']
+      reference: 'PP No. 22 Tahun 2021 Pasal 296 & Lampiran IX; Permen LHK No. 6 Tahun 2021 Pasal 79',
+      snippet: 'Batas waktu penyimpanan Limbah B3 di TPS berizin dihitung sejak tanggal limbah dihasilkan: (1) Maks 90 hari jika timbulan >= 50 kg/hari; (2) Maks 180 hari jika < 50 kg/hari untuk Kategori 1; (3) Maks 365 hari jika < 50 kg/hari untuk Kategori 2 sumber tidak spesifik/spesifik umum/spesifik khusus. Penyerahan wajib ke pihak berizin dengan manifest elektronik FESTRONIK.',
+      facilityApp: 'Di Terminal BBM: limbah padat (sludge minyak A307-1, majun B110d, filter bekas B109d, kemasan B3 B104d, aki bekas A102d), limbah cair (oli bekas B105d, residu minyak), dan limbah gas (refrigerant bekas A111d bila ada) wajib dicatat per batch tanggal dihasilkan & dipantau sisa waktu penyimpanannya.',
+      evidenceRequired: 'Rincian Teknis TPS B3, Logbook & Neraca Limbah B3, Manifest FESTRONIK, izin transporter & pengolah KLH.',
+      keywords: ['limbah b3', 'tps b3', 'festronik', 'masa simpan', 'batas penyimpanan', '90 hari', '180 hari', '365 hari', 'sludge', 'oli bekas', 'majun', 'aki bekas', 'refrigerant', 'limbah padat', 'limbah cair', 'limbah gas']
     },
     {
       id: 'rag-doc-04',
-      title: 'Baku Mutu Emisi Genset & Pompa PMK (Persetujuan Teknis Emisi)',
+      title: 'Emisi Sumber Tidak Bergerak (Genset Solar/Diesel)',
       category: 'bml',
-      categoryLabel: 'Baku Mutu Lingkungan',
-      reference: 'PP 22/2021 (Persetujuan Teknis emisi) & Persetujuan Teknis fasilitas',
-      snippet: 'Mesin pembakaran dalam (genset dan pompa pemadam kebakaran diesel) wajib diuji emisinya berkala oleh laboratorium terakreditasi KAN. Nilai baku mutu emisi (CO, NOx sebagai NO2, SO2, partikulat, opasitas) ditetapkan dalam Persetujuan Teknis emisi fasilitas; nilai di aplikasi ini adalah nilai kerja yang harus disamakan dengan Persetujuan Teknis masing-masing terminal. Pengambilan sampel wajib memiliki lubang sampling, tangga, dan lantai kerja sesuai standar SNI.',
-      facilityApp: 'Di TBBM / Fuel Terminal: Seluruh cerobong genset darurat dan pompa PMK diesel wajib dipasang lubang sampling (sampling port) berflens dengan penutup dan tangga bordes. Uji emisi dilakukan oleh lab terakreditasi KAN dengan koreksi oksigen sesuai Persetujuan Teknis.',
-      evidenceRequired: 'Sertifikat hasil uji emisi lab KAN, log jam operasi (hour meter) genset, sertifikat kalibrasi flue gas analyzer.',
-      keywords: ['emisi', 'genset', 'pompa pmk', 'cerobong', 'lubang sampling', 'co', 'no2', 'so2', 'partikulat', 'opasitas', 'permen lhk 11/2021', 'bml udara']
+      reference: 'PermenLHK No. 11 Tahun 2021 & Persetujuan Teknis Emisi',
+      snippet: 'Baku mutu emisi CO dan NOx cerobong genset tidak bersifat universal — ditentukan berdasarkan kapasitas genset (kW), jenis bahan bakar (solar/diesel), dan ketentuan PermenLHK 11/2021 serta Persetujuan Teknis fasilitas. Emisi CO2 genset dihitung sebagai inventarisasi GRK dari konsumsi solar x faktor emisi, bukan dibandingkan dengan NAB atau BML ambien.',
+      facilityApp: 'Di Terminal BBM: cerobong genset wajib memiliki lubang sampling (sampling port) standar SNI dan diuji berkala oleh lab terakreditasi KAN.',
+      evidenceRequired: 'Sertifikat uji emisi lab KAN, Persetujuan Teknis emisi, logbook konsumsi solar & jam operasi genset.',
+      keywords: ['emisi', 'genset', 'cerobong', 'nox', 'co', 'co2', 'solar', 'diesel', 'sampling port', 'permenlhk 11/2021', 'polusi udara']
     },
     {
       id: 'rag-doc-05',
-      title: 'Permenaker No. 5 Tahun 2018: Nilai Ambang Batas (NAB) Lingkungan Kerja',
+      title: 'Permenaker No. 5 Tahun 2018: Faktor Fisik & Kimia Lingkungan Kerja (NAB)',
       category: 'bml',
-      categoryLabel: 'Baku Mutu Lingkungan',
-      reference: 'Permenaker No. 5 Tahun 2018 Lampiran 1 & 2',
-      snippet: 'Nilai Ambang Batas (NAB) faktor fisik dan kimia di tempat kerja: 1) Kebisingan: Maksimum 85 dBA untuk pemajanan 8 jam kerja per hari. Area > 85 dBA wajib memakai pelindung telinga (ear plug / ear muff); 2) Iklim kerja (ISBB), beban kerja ringan / sedang pada 75-100% waktu kerja: 31,0 / 28,0 °C ISBB (batas lebih rendah untuk beban lebih berat); 3) Pencahayaan ruang kontrol: minimal 300 Lux; 4) Faktor Kimia: Benzena maks 0,5 ppm dan H2S maks 1 ppm (TWA 8 jam).',
-      facilityApp: 'Di Filling Shed & Rumah Pompa: Area manifold pompa BBM memiliki tingkat kebisingan 82-87 dBA. Wajib dipasang rambu K3 zona wajib Ear Protection, program audiometri tahunan untuk operator, dan pengujian semesteran lingkungan kerja.',
-      evidenceRequired: 'Laporan pengujian lingkungan kerja PJK3/lab terakreditasi, sertifikat kalibrasi sound level meter, mapping zona kebisingan.',
-      keywords: ['kebisingan', 'nab', 'lingkungan kerja', 'permenaker 5/2018', 'ear plug', 'filling shed', 'rumah pompa', 'isbb', 'pencahayaan', 'benzena', 'h2s', 'pjk3']
+      reference: 'Permenaker No. 5 Tahun 2018',
+      snippet: 'NAB Kebisingan area kerja: 85 dBA untuk 8 jam/hari (menyesuaikan durasi: 4 jam 88 dBA, 2 jam 91 dBA, 1 jam 94 dBA). Iklim kerja (ISBB/WBGT): menyesuaikan kategori beban kerja (ringan/sedang/berat) dan proporsi waktu kerja-istirahat. Pencahayaan: menyesuaikan jenis pekerjaan (ruang kontrol >= 300 lux, operasi >= 200 lux, gudang >= 100 lux). Radiasi UV: mengikuti panjang gelombang & durasi pajanan. VOC (misal Benzena 0,5 ppm TWA 8 jam). Oksigen (O2) ruang terbatas: rentang aman 19,5–23,5% vol (keselamatan atmosfer kerja, bukan BML ambien masyarakat).',
+      facilityApp: 'Di Terminal BBM: pantau kebisingan per area (Fabrikasi, Generator, Kompresor, Server), iklim kerja (Fabrikasi, Proses, Tangki), dan pencahayaan per bangunan (Office Building, Control Room, Ruang Pompa, Gudang).',
+      evidenceRequired: 'Laporan pengukuran lingkungan kerja PJK3/lab terakreditasi, peta kebisingan, pemeriksaan audiometri operator.',
+      keywords: ['kebisingan', 'nab', 'lingkungan kerja', 'permenaker 5/2018', 'iklim kerja', 'isbb', 'wbgt', 'pencahayaan', 'lux', 'uv', 'ultraviolet', 'voc', 'oksigen', 'o2', 'ruang terbatas']
     },
     {
       id: 'rag-doc-06',
-      title: 'Pedoman PERCA Pertamina (PHE 2024 / Pertagas): 5 Pilar Kinerja Lingkungan',
-      category: 'perca',
-      categoryLabel: 'Ketentuan PERCA',
-      reference: 'Pedoman PERCA PHE 2024 Hal. 60-79 & Pertamina Gas Sustainability Report',
-      snippet: 'PERCA (Pertamina Environmental Rating for Compliance Assurance) menilai 5 aspek utama: 1) Pelaksanaan Dokumen Lingkungan; 2) Pengendalian Pencemaran Air (ketaatan baku mutu, debit, kompetensi PPPA); 3) Pengelolaan Limbah B3 (izin, neraca, FESTRONIK, kompetensi PLB3); 4) Pengendalian Pencemaran Udara (baku mutu genset, pelaporan beban emisi GRK CO2/CH4/N2O dan non-GRK); 5) Pemulihan Lingkungan & Gakkum (tindak lanjut pencemaran lahan dan bebas dari sanksi hukum/teguran). Target kinerja minimal anak perusahaan adalah indeks >= 85%.',
-      facilityApp: 'Di Subholding Commercial & Trading (PT PPN): PERCA menjadi parameter penilaian internal holding sebelum diajukan ke PROPER KLHK. Fasilitas wajib memiliki indeks pemenuhan pilar > 85% untuk direkomendasikan maju kandidat Hijau/Emas.',
-      evidenceRequired: 'Self-assessment sheet PERCA, dokumen pilar 1-5, resume perhitungan emisi GRK, berita acara verifikasi internal HSSE.',
-      keywords: ['perca', 'phe 2024', 'pertagas', '5 aspek perca', 'dokumen lingkungan', 'air limbah perca', 'limbah b3 perca', 'beban emisi', 'grk', 'pemulihan', 'gakkum', 'target 85']
+      title: 'Kualitas Udara Ambien Nasional & Baku Tingkat Kebisingan Lingkungan',
+      category: 'bml',
+      reference: 'PP No. 22 Tahun 2021 Lampiran VII & Kepmen LH No. 48 Tahun 1996',
+      snippet: 'Baku mutu udara ambien (PP 22/2021 Lamp. VII) wajib dibandingkan sesuai periode rata-rata: NMHC 160 ug/m3 (3 jam); NO2 200 (1j) / 65 (24j) / 50 (1th); SO2 150 (1j) / 75 (24j) / 45 (1th); CO 10.000 (1j) / 4.000 (8j); O3 150 (1j) / 100 (8j) / 35 (1th); PM10 75 (24j) / 40 (1th); PM2,5 55 (24j) / 15 (1th). Benzena ambien mengikuti Persetujuan Lingkungan (tidak ditetapkan angka nasional khusus). CO2 tidak memiliki BML ambien nasional. Kebisingan lingkungan (Kepmen LH 48/1996): 70 dBA kawasan industri, 55 dBA permukiman.',
+      facilityApp: 'Di Terminal BBM: lakukan sampling udara ambien di titik upwind/downwind dekat filling shed dan batas pagar, serta ukur kebisingan batas pagar.',
+      evidenceRequired: 'Laporan uji udara ambien & kebisingan lingkungan lab KAN, peta titik koordinat sampling.',
+      keywords: ['udara ambien', 'polusi udara', 'pencemaran udara', 'nmhc', 'benzena', 'no2', 'so2', 'co', 'o3', 'ozon', 'pm10', 'pm2.5', 'pp 22/2021', 'kebisingan lingkungan', 'kepmen lh 48/1996']
     },
     {
       id: 'rag-doc-07',
-      title: 'Kriteria PROPER Beyond Compliance: Life Cycle Assessment (LCA) & ISO 14040',
-      category: 'proper',
-      categoryLabel: 'Kriteria PROPER',
-      reference: 'Permen LH 7/2025 Lampiran IV (Kriteria Hijau & Emas)',
-      snippet: 'Perusahaan kandidat PROPER Hijau dan Emas wajib menyusun kajian Life Cycle Assessment (LCA) dengan ruang lingkup minimal Cradle-to-Grave atau Cradle-to-Gate. Kajian LCA harus mencakup: penentuan tujuan & ruang lingkup (goal & scope), inventarisasi daur hidup (LCI), penilaian dampak daur hidup (LCIA: Global Warming Potential, Asidifikasi, Eutrofikasi, Konsumsi Air), dan interpretasi daur hidup. Kajian wajib diverifikasi oleh verifikator LCA tersertifikasi/kredibel.',
-      facilityApp: 'Di Distribusi BBM PT PPN: Kajian LCA difokuskan pada produk unggulan (misal Pertamax atau Dexlite) dari penerimaan tanker di dermaga, penyimpanan tangki timbun, hingga penyaluran via Mobil Tangki ke SPBU.',
-      evidenceRequired: 'Laporan Kajian LCA lengkap, sertifikat kompetensi personel LCA, laporan hasil verifikasi pihak ketiga independen.',
-      keywords: ['lca', 'life cycle assessment', 'beyond compliance', 'hijau', 'emas', 'iso 14040', 'gwp', 'jejak karbon', 'verifikator lca']
+      title: 'Pedoman PERCA Pertamina: 5 Aspek Kinerja Pengelolaan Lingkungan',
+      category: 'perca',
+      reference: 'Pedoman PERCA Pertamina (PHE 2024 / Pertamina Gas)',
+      snippet: 'PERCA menilai 5 aspek utama: (1) Pelaksanaan Dokumen Lingkungan; (2) Pengendalian Pencemaran Air; (3) Pengelolaan Limbah B3; (4) Pengendalian Pencemaran Udara & GRK; (5) Pemulihan Lingkungan & Penegakan Hukum (Gakkum). Target internal kesiapan minimal 90%.',
+      facilityApp: 'PERCA menjadi tolok ukur kesiapan internal sebelum penilaian PROPER KLH. Seluruh bukti penerapan dicatat di Evidence Center per aspek PERCA.',
+      evidenceRequired: 'Self-assessment PERCA, dokumen bukti 5 aspek di Evidence Center, berita acara verifikasi HSSE.',
+      keywords: ['perca', '5 aspek', 'dokumen lingkungan', 'pemulihan', 'gakkum', 'pertamina']
     },
     {
       id: 'rag-doc-08',
-      title: 'Kriteria PROPER Beyond Compliance: Ekoinovasi & Inovasi Sosial (SROI)',
+      title: 'ISO 14001:2015 Sistem Manajemen Lingkungan (Klausul 4–10)',
       category: 'proper',
-      categoryLabel: 'Kriteria PROPER',
-      reference: 'Permen LH 7/2025 Lampiran V & Pedoman SROI KLHK',
-      snippet: 'Untuk meraih peringkat EMAS, perusahaan wajib memiliki: 1) Ekoinovasi yang telah dipatenkan / HKI / dipublikasikan secara ilmiah, memiliki nilai kebaruan (novelty), dan berdampak terukur pada efisiensi sumber daya (energi, air, emisi, limbah); 2) Inovasi Sosial berbasis pemberdayaan masyarakat yang menyelesaikan akar masalah kerentanan sosial, menciptakan kemandirian ekonomi, dan dihitung rasio dampak kemanfaatannya menggunakan Social Return on Investment (SROI) dengan rasio minimal 1 : 2.5.',
-      facilityApp: 'Di Terminal BBM: Program CSR seperti pemanfaatan limbah non-B3 menjadi produk bernilai tambah (misal paving block abu, bank sampah digital pesisir) atau program ketahanan pangan nelayan sekitar terminal.',
-      evidenceRequired: 'Dokumen Deskripsi Ekoinovasi (DDE), sertifikat HKI/paten, laporan pengukuran SROI lengkap dengan stakeholder mapping dan financial proxies.',
-      keywords: ['ekoinovasi', 'inovasi sosial', 'sroi', 'emas', 'csr', 'pemberdayaan masyarakat', 'paten', 'hki', 'novelty', 'beyond compliance']
+      reference: 'ISO 14001:2015 (Klausul 4 s.d. 10)',
+      snippet: 'ISO 14001:2015 adalah standar sukarela Sistem Manajemen Lingkungan berbasis siklus PDCA: Klausul 4 (Konteks Organisasi), Klausul 5 (Kepemimpinan), Klausul 6 (Perencanaan / IADL & kewajiban penaatan), Klausul 7 (Dukungan & kompetensi), Klausul 8 (Operasi & tanggap darurat), Klausul 9 (Evaluasi Kinerja, audit internal, tinjauan manajemen), dan Klausul 10 (Peningkatan & tindakan korektif).',
+      facilityApp: 'Tidak ada audit wajib pemerintah, namun kesiapan sertifikasi/surveillance ISO 14001 dinilai dari kelengkapan bukti tiap klausul dan penutupan temuan audit internal.',
+      evidenceRequired: 'Register IADL, kebijakan lingkungan, laporan audit internal, notulen tinjauan manajemen, CAR temuan.',
+      keywords: ['iso 14001', 'sml', 'klausul', 'audit internal', 'tinjauan manajemen', 'iadl', 'sertifikasi', 'pdca']
     },
     {
       id: 'rag-doc-09',
-      title: 'Kriteria PROPER Beyond Compliance: Green Leadership & Tata Kelola',
+      title: 'PROPER Beyond Compliance: LCA, Ekoinovasi, SROI, & Green Leadership',
       category: 'proper',
-      categoryLabel: 'Kriteria PROPER',
-      reference: 'Permen LH 7/2025 Lampiran VII & Pedoman Kepemimpinan Hijau',
-      snippet: 'Green Leadership mengevaluasi komitmen pimpinan tertinggi fasilitas (Operation Head / Terminal Manager) dalam mengarusutamakan isu lingkungan ke dalam kebijakan strategis perusahaan. Kriteria meliputi: visi kepemimpinan hijau, alokasi anggaran khusus lingkungan & transisi energi, keterlibatan langsung pimpinan dalam program pemberdayaan, serta presentasi wawancara langsung dewan juri PROPER oleh Terminal Manager (tidak boleh diwakilkan).',
-      facilityApp: 'Di PT Pertamina Patra Niaga: Terminal Manager wajib menyusun portfolio Green Leadership dan mempresentasikan capaian dekarbonisasi, efisiensi energi solar cell di atap kantor/loading arm, serta dampak program sosial masyarakat.',
-      evidenceRequired: 'Notulen Management Review, SK alokasi anggaran HSSE hijau, dokumentasi presentasi Terminal Manager di hadapan dewan pertimbangan PROPER.',
-      keywords: ['green leadership', 'kepemimpinan hijau', 'terminal manager', 'wawancara emas', 'proper emas', 'komitmen manajemen', 'iso 14001 review']
+      reference: 'Permen LH/BPLH 7/2025 (Kriteria Hijau & Emas)',
+      snippet: 'Untuk naik dari Biru ke Hijau/Emas: wajib lolos 100% ketaatan (Compliance) terlebih dahulu, memiliki SML (ISO 14001), kajian Life Cycle Assessment (LCA), program efisiensi energi/air/3R limbah, Ekoinovasi bernilai kebaruan (novelty), Inovasi Sosial dengan rasio SROI terukur, serta Green Leadership oleh pimpinan tertinggi fasilitas.',
+      facilityApp: 'Di Terminal BBM: contoh program Beyond Compliance antara lain pemasangan panel surya atap, pemanenan air hujan, pengurangan uap BBM (vapor recovery), dan program pemberdayaan masyarakat pesisir/sekitar terminal.',
+      evidenceRequired: 'Laporan LCA terverifikasi, Dokumen Deskripsi Ekoinovasi, laporan SROI, portfolio Green Leadership.',
+      keywords: ['proper hijau', 'proper emas', 'beyond compliance', 'lca', 'ekoinovasi', 'sroi', 'green leadership', 'efisiensi energi', 'naik peringkat']
     },
     {
       id: 'rag-doc-10',
-      title: 'SOP Internal PT Pertamina Patra Niaga: Tanggap Darurat Tumpahan Minyak (Tier 1)',
-      category: 'internal',
-      categoryLabel: 'Dokumen Internal Fasilitas',
-      reference: 'SOP-HSSE-PPN-ENV-014: Penanggulangan Tumpahan Minyak di Darat & Perairan',
-      snippet: 'Prosedur penanganan tumpahan BBM/minyak Tier 1 (kapasitas fasilitas sendiri): 1) Hentikan sumber tumpahan (Emergency Shutdown Button); 2) Lokalisir tumpahan menggunakan Oil Boom jika di perairan atau Oil Absorbent Pad / sawdust di darat; 3) Sedot minyak menggunakan oil skimmer atau vacuum truck dialirkan ke Slop Tank / Oil Catcher; 4) Pembersihan sisa residu dengan dispersant ramah lingkungan; 5) Laporkan ke fungsi HSSE dan DLH setempat dalam 1x24 jam.',
-      facilityApp: 'Wajib tersedia Oil Spill Kit lengkap di area dermaga tanker, filling shed, dan pompa PMK. Drill penanggulangan tumpahan minyak minimal dilakukan 1 kali dalam setahun.',
-      evidenceRequired: 'Berita acara drill spill response, logbook inspeksi oil spill kit, sertifikat IMO OPRC Level 1 personel.',
-      keywords: ['tumpahan minyak', 'oil spill', 'tier 1', 'oil boom', 'absorbent', 'slop tank', 'tanggap darurat', 'sop pertamina', 'drill hsse']
+      title: 'Permen LH No. 6 Tahun 2026: Pengawasan & Sanksi Administratif',
+      category: 'proper',
+      reference: 'Permen LH No. 6 Tahun 2026',
+      snippet: 'Mengatur pengawasan dan 5 jenis sanksi administratif bidang lingkungan hidup: teguran tertulis, paksaan pemerintah, denda administratif (hingga Rp3 miliar untuk pelampauan baku mutu air/emisi), pembekuan, dan pencabutan persetujuan berusaha/pemerintah.',
+      facilityApp: 'Setiap pelampauan baku mutu atau ketidaksesuaian di lapangan wajib segera dicatat di Tracking Temuan dan ditutup sebelum inspeksi pengawas.',
+      evidenceRequired: 'Laporan tindak lanjut temuan, bukti perbaikan teknis, hasil uji ulang laboratorium KAN.',
+      keywords: ['sanksi', 'denda', 'pengawasan', 'paksaan pemerintah', 'teguran', 'permen lh 6/2026', 'merah', 'pelanggaran']
     },
     {
       id: 'rag-doc-11',
-      title: 'Baku Mutu Udara Ambien Nasional & Tingkat Kebauan',
-      category: 'bml',
-      categoryLabel: 'Baku Mutu Lingkungan',
-      reference: 'PP 22/2021 Lampiran VII & KepmenLH 50/1996',
-      snippet: 'Baku mutu udara ambien nasional (PP 22/2021): SO2 150 µg/Nm3 (1 jam); NO2 200 µg/Nm3 (1 jam); PM10 75 µg/Nm3 (24 jam); Hidrokarbon/NMHC 160 µg/Nm3 (3 jam). Baku tingkat kebauan H2S: 0,02 ppm (KepmenLH 50/1996).',
-      facilityApp: 'Di Terminal BBM: titik ambien ditempatkan dekat filling shed dan batas pagar sisi OWS; pemantauan hidrokarbon (NMHC) dan H2S menjadi prioritas.',
-      evidenceRequired: 'Laporan uji udara ambien lab terakreditasi KAN, titik koordinat sampling, kalibrasi alat.',
-      keywords: ['udara ambien', 'ambien', 'pm10', 'nmhc', 'hidrokarbon', 'kebauan', 'h2s', 'so2', 'no2', 'pp 22/2021', 'baku mutu udara']
-    },
-    {
-      id: 'rag-doc-12',
-      title: 'Baku Tingkat Kebisingan Lingkungan (batas pagar)',
-      category: 'bml',
-      categoryLabel: 'Baku Mutu Lingkungan',
-      reference: 'KepmenLH 48/1996',
-      snippet: 'Baku tingkat kebisingan lingkungan: kawasan industri 70 dBA, perumahan dan pemukiman 55 dBA. Nilai ini berlaku di batas pagar/lingkungan dan berbeda dengan NAB kebisingan tempat kerja (85 dBA/8 jam, Permenaker 5/2018).',
-      facilityApp: 'Di Terminal BBM: ukur di batas pagar dan titik pemukiman terdekat; bandingkan 70 dBA (kawasan industri) dan 55 dBA (pemukiman).',
-      evidenceRequired: 'Laporan pengukuran kebisingan lingkungan, kalibrasi sound level meter.',
-      keywords: ['kebisingan lingkungan', 'batas pagar', 'kepmenlh 48/1996', 'kawasan industri', 'pemukiman', 'dba']
-    },
-    {
-      id: 'rag-doc-13',
-      title: 'Permen LH/BPLH No. 11 Tahun 2025: Air Limbah Domestik',
-      category: 'bml',
-      categoryLabel: 'Baku Mutu Lingkungan',
-      reference: 'Permen LH/BPLH 11/2025',
-      snippet: 'Baku Mutu Air Limbah dan Standar Teknologi Pengolahan Air Limbah untuk air limbah domestik; menggantikan Permen LHK P.68/2016. Parameter mencakup pH, BOD, COD, TSS, minyak & lemak, amoniak, dan mikrobiologi. Nilai batas bergantung jenis air limbah, media pelepasan, dan debit.',
-      facilityApp: 'Di Terminal BBM: STP kantor/mess wajib memenuhi baku mutu dan standar teknologi sesuai Persetujuan Teknis; verifikasi nilai pada lampiran peraturan.',
-      evidenceRequired: 'Hasil uji outlet STP lab KAN, Persetujuan Teknis, catatan debit.',
-      keywords: ['air limbah domestik', 'domestik', 'stp', 'bod', 'cod', 'tss', 'amoniak', 'p.68', 'permen lh 11/2025']
-    },
-    {
-      id: 'rag-doc-14',
-      title: 'Permen LH No. 6 Tahun 2026: Pengawasan & Sanksi Administratif',
-      category: 'proper',
-      categoryLabel: 'Kriteria PROPER',
-      reference: 'Permen LH 6/2026',
-      snippet: 'Mengatur pengawasan dan sanksi administratif bidang lingkungan hidup: teguran tertulis, paksaan pemerintah, denda administratif, pembekuan, dan pencabutan persetujuan. Pelampauan baku mutu air limbah, emisi, atau udara ambien yang tidak sesuai Persetujuan Lingkungan dapat dikenai sanksi.',
-      facilityApp: 'Di Terminal BBM: hasil uji yang melampaui baku mutu harus segera ditindaklanjuti dan dicatat sebagai temuan di menu Tracking Temuan.',
-      evidenceRequired: 'Bukti tindak lanjut, laporan korektif, surat pengawasan.',
-      keywords: ['sanksi', 'pengawasan', 'denda', 'paksaan pemerintah', 'teguran', 'permen lh 6/2026', 'gakkum']
+      title: 'SOP Tanggap Darurat Tumpahan Minyak (Oil Spill Tier 1)',
+      category: 'internal',
+      reference: 'SOP-HSSE-PPN-ENV-014 (Penanggulangan Tumpahan Minyak)',
+      snippet: 'Penanganan tumpahan BBM Tier 1: (1) Hentikan sumber tumpahan (ESD); (2) Lokalisir dengan oil boom / oil absorbent pad; (3) Sedot ke slop tank / OWS; (4) Kelola material terkontaminasi sebagai Limbah B3; (5) Laporkan ke fungsi HSSE & DLH setempat.',
+      facilityApp: 'Sediakan oil spill kit di dermaga, filling shed, dan area tangki; lakukan oil spill drill minimal 1 kali per tahun.',
+      evidenceRequired: 'Berita acara drill tumpahan minyak, logbook inspeksi spill kit.',
+      keywords: ['tumpahan minyak', 'oil spill', 'tier 1', 'oil boom', 'absorbent', 'tanggap darurat', 'sop']
     }
   ];
 
   // ==============================================================
-  // 2. RAG ENGINE (Semantic Matching & Generative Answer Synthesis)
+  // 3. RETRIEVAL & LIVE SNAPSHOT HELPERS
   // ==============================================================
   function searchKnowledgeBase(query, categoryFilter) {
     if (!query || !query.trim()) return [];
     const qLower = query.toLowerCase().trim();
-    const tokens = qLower.split(/[\s,.;:?!\-_]+/).filter(t => t.length > 2);
+    const tokens = qLower.split(/[\s,.;:?!\-_\/()]+/).filter(t => t.length > 2);
 
     const scored = KNOWLEDGE_CORPUS.map(doc => {
       if (categoryFilter && categoryFilter !== 'all' && doc.category !== categoryFilter) {
         return { doc, score: 0 };
       }
       let score = 0;
-      // Exact title match bonus
       if (doc.title.toLowerCase().includes(qLower)) score += 50;
-      // Keyword matches
       doc.keywords.forEach(kw => {
         if (qLower.includes(kw)) score += 30;
-        tokens.forEach(tok => {
-          if (kw.includes(tok)) score += 12;
-        });
+        tokens.forEach(tok => { if (kw.includes(tok)) score += 10; });
       });
-      // Snippet & reference matches
       tokens.forEach(tok => {
-        if (doc.snippet.toLowerCase().includes(tok)) score += 6;
-        if (doc.facilityApp.toLowerCase().includes(tok)) score += 8;
-        if (doc.reference.toLowerCase().includes(tok)) score += 10;
+        if (doc.snippet.toLowerCase().includes(tok)) score += 5;
+        if (doc.facilityApp.toLowerCase().includes(tok)) score += 6;
+        if (doc.reference.toLowerCase().includes(tok)) score += 8;
       });
       return { doc, score };
     });
@@ -200,185 +173,295 @@
     return scored
       .filter(item => item.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 3)
+      .slice(0, 4)
       .map(item => item.doc);
   }
 
-  function synthesizeAnswer(query, retrievedDocs) {
-    const q = query.toLowerCase();
+  /* Ekstrak kriteria/klausul spesifik dari PROPER, PERCA, & ISO 14001 sesuai pertanyaan user */
+  function findMatchedCriteria(query) {
+    const q = String(query || '').toLowerCase();
+    const results = [];
+    const numMatch = q.match(/(?:kriteria|klausul|aspek|nomor|no\.?)\s*(\d{1,2})/) || q.match(/\b([cbk]|pc)[-\s]?0?(\d{1,2})\b/);
+    const askedNum = numMatch ? Number(numMatch[2] || numMatch[1]) : null;
+    const isIso = /iso|14001|klausul|sml/.test(q);
+    const isPerca = /perca/.test(q);
+    const isProper = /proper/.test(q) || (!isIso && !isPerca);
 
-    // Default response if no docs retrieved
-    if (!retrievedDocs || retrievedDocs.length === 0) {
-      return {
-        text: `Berdasarkan penelusuran pada korpus regulasi lingkungan dan dokumen internal PT Pertamina Patra Niaga, tidak ditemukan rujukan spesifik untuk pertanyaan: <em>"${ui.escapeHtml(query)}"</em>.<br><br>
-        <strong>Saran:</strong> Coba gunakan kata kunci seperti <em>"baku mutu emisi"</em>, <em>"limbah b3 festronik"</em>, <em>"oil catcher"</em>, <em>"syarat proper hijau"</em>, atau <em>"kebisingan lingkungan kerja"</em>.`,
-        citations: [],
-        recommendation: 'Periksa kelengkapan dokumen pada menu Overview atau hubungi fungsi HSSE Region.'
-      };
+    if (isIso && P.iso14001Calc && P.iso14001Calc.clauses) {
+      P.iso14001Calc.clauses.forEach(c => {
+        const hitNum = askedNum !== null && Number(c.no) === askedNum;
+        const hitName = q.includes(c.name.toLowerCase());
+        if (hitNum || hitName) {
+          results.push({
+            program: 'ISO 14001',
+            code: c.code,
+            name: c.name,
+            hash: '#/iso14001/' + c.id,
+            description: c.description,
+            examples: (c.examples || []).map(e => `${e.title}: ${e.text}`)
+          });
+        }
+      });
     }
 
-    const primaryDoc = retrievedDocs[0];
-    const citations = retrievedDocs.map(d => ({
-      id: d.id,
-      label: d.reference,
-      title: d.title
-    }));
+    if (isPerca && P.percaCalc && P.percaCalc.aspects) {
+      P.percaCalc.aspects.forEach(a => {
+        const hitNum = askedNum !== null && Number(a.no) === askedNum;
+        const hitName = q.includes(a.name.toLowerCase());
+        if (hitNum || hitName) {
+          results.push({
+            program: 'PERCA',
+            code: a.code,
+            name: a.name,
+            hash: '#/perca/' + a.id,
+            description: a.description,
+            examples: (a.examples || []).map(e => `${e.title}: ${e.text}`)
+          });
+        }
+      });
+    }
 
-    let directAnswer = '';
-    let recommendation = '';
+    if (isProper && P.proper && P.proper.criteria) {
+      P.proper.criteria.forEach(c => {
+        const hitNum = askedNum !== null && Number(c.no) === askedNum && (q.includes('beyond') ? c.group === 'beyond' : c.group === 'compliance');
+        const hitCode = q.includes(c.code.toLowerCase());
+        const hitName = c.name.toLowerCase().split(/\s+/).filter(w => w.length > 4).some(w => q.includes(w));
+        if (hitNum || hitCode || (askedNum === null && hitName && /proper/.test(q))) {
+          results.push({
+            program: 'PROPER',
+            code: c.code,
+            name: c.name,
+            hash: '#/criteria/' + c.id,
+            description: c.description,
+            examples: (c.practicalGuide || []).map(e => `${e.title}: ${e.text}`)
+          });
+        }
+      });
+    }
 
-    // Specialized query pattern matching for hyper-accurate HSSE answers
-    if (/\bkebisingan\b|\bnab\b/.test(q)) {
-      directAnswer = `Ada dua acuan berbeda:<br>
-      <ul>
-        <li><strong>Tempat kerja</strong> (Permenaker 5/2018): NAB <strong>85 dBA</strong> untuk 8 jam/hari; area >85 dBA wajib APD telinga.</li>
-        <li><strong>Lingkungan/batas pagar</strong> (KepmenLH 48/1996): kawasan industri <strong>70 dBA</strong>, pemukiman <strong>55 dBA</strong>.</li>
-      </ul>
-      Area Rumah Pompa dan Filling Shed (82–87 dBA) perlu rambu APD telinga, pemetaan kebisingan, dan audiometri tahunan.`;
-      recommendation = `Cek menu <strong>Status Lingkungan Kerja</strong> di PERMATA untuk membandingkan hasil ukur terakhir dengan 85 dBA (kerja) dan 70 dBA (pagar).`;
-    } else if (/air limbah|\bows\b|oil catcher|\bstp\b|domestik/.test(q)) {
-      directAnswer = `Air limbah mengikuti dua acuan:
-      <ul>
-        <li><strong>Outlet OWS depot/terminal minyak</strong> (Permen LH 19/2010 Lampiran V): pH 6–9, Minyak &amp; Lemak maks 25 mg/L, TOC maks 110 mg/L.</li>
-        <li><strong>Air limbah domestik/STP</strong> (Permen LH/BPLH 11/2025, menggantikan P.68/2016): nilai bergantung jenis air limbah, media pelepasan, dan debit. Gunakan nilai pada Persetujuan Teknis fasilitas.</li>
-      </ul>`;
-      recommendation = `Seluruh hasil uji tidak boleh melampaui baku mutu pada Persetujuan Teknis; lihat menu <strong>Status Lingkungan Kerja &gt; Air Limbah</strong>.`;
-    } else if (/ambien|kebauan|pm10|nmhc/.test(q)) {
-      directAnswer = `Baku mutu udara ambien (PP 22/2021 Lampiran VII): SO₂ 150 µg/Nm³ (1 jam), NO₂ 200 µg/Nm³ (1 jam), PM10 75 µg/Nm³ (24 jam), Hidrokarbon/NMHC 160 µg/Nm³ (3 jam). Kebauan H₂S: 0,02 ppm (KepmenLH 50/1996).`;
-      recommendation = `Bandingkan dengan hasil ukur terakhir di menu <strong>Status Lingkungan Kerja &gt; Udara Ambien</strong>.`;
-    } else if (/sanksi|denda|paksaan/.test(q)) {
-      directAnswer = `Menurut <strong>Permen LH 6/2026</strong>, sanksi administratif berupa: teguran tertulis, paksaan pemerintah, denda administratif, pembekuan, dan pencabutan persetujuan. Pelampauan baku mutu air limbah, emisi, atau udara ambien dapat menjadi pemicunya.`;
-      recommendation = `Catat setiap pelampauan di <strong>Tracking Temuan</strong> dan selesaikan tindak lanjutnya.`;
-    } else if (/emisi|genset|cerobong/.test(q)) {
-      const em = (P.monitoringCalc ? P.monitoringCalc.params : []).filter(x => x.cat === 'emission');
-      const rows = em.map(x => `<li><strong>${ui.escapeHtml(x.name)}</strong>: maks <strong>${x.bml} ${ui.escapeHtml(x.unit)}</strong></li>`).join('');
-      directAnswer = `Baku mutu emisi genset dan pompa PMK diesel ditetapkan dalam <strong>Persetujuan Teknis emisi</strong> fasilitas. Nilai kerja yang dipakai PERMATA saat ini (harus disamakan dengan Persetujuan Teknis masing-masing terminal):
-      <ul>${rows}</ul>
-      Uji oleh laboratorium terakreditasi KAN.`;
-      recommendation = `Pastikan cerobong dilengkapi lubang sampling (sampling port) standar SNI dengan tangga bordes permanen.`;
-    } else if (q.includes('merah') || q.includes('jatuh') || q.includes('syarat mutlak') || q.includes('biru')) {
-      directAnswer = `Berdasarkan <strong>Permen LH/BPLH No. 7 Tahun 2025</strong>, sebuah fasilitas berisiko langsung jatuh ke <strong>PROPER MERAH</strong> apabila terdapat salah satu pelanggaran mutlak berikut:
-      <ol>
-        <li><strong>Persetujuan Lingkungan</strong>: Beroperasi tanpa memiliki dokumen AMDAL/UKL-UPL yang sesuai kapasitas riil, atau belum memiliki Pertek & SLO air limbah/emisi.</li>
-        <li><strong>Pengendalian Pencemaran Air</strong>: Membuang air limbah tanpa melalui IPAL / Oil Catcher (bypass), atau baku mutu outlet terlampaui berulang kali tanpa tindakan korektif.</li>
-        <li><strong>Pengelolaan Limbah B3</strong>: Melakukan *open dumping* limbah B3, menyerahkan limbah B3 kepada pihak ketiga tanpa izin KLHK, atau tidak menggunakan manifest elektronik <strong>FESTRONIK</strong>.</li>
-        <li><strong>Sanksi Gakkum</strong>: Sedang dalam masa sanksi administratif paksaan pemerintah yang belum diselesaikan (belum ada status taat dari pengawas).</li>
-      </ol>`;
-      recommendation = `Gunakan fitur <strong>Predictive AI & Simulasi</strong> di PERMATA untuk mendeteksi *Critical Blockers* ketaatan sebelum jadwal verifikasi audit tiba.`;
-    } else if (q.includes('perca')) {
-      directAnswer = `Berdasarkan <strong>Pedoman PERCA (PHE 2024 / Pertagas)</strong>, penilaian kinerja lingkungan terbagi dalam 5 pilar utama dengan target minimal skor <strong>85%</strong>:
-      <ul>
-        <li><strong>Pilar 1: Pelaksanaan Dokumen Lingkungan</strong> — Ketaatan pelaporan RKL-RPL dan pemenuhan izin teknis.</li>
-        <li><strong>Pilar 2: Pengendalian Air</strong> — Efektivitas Oil Catcher, pengujian lab KAN bulanan, dan kompetensi PPPA.</li>
-        <li><strong>Pilar 3: Pengelolaan Limbah B3</strong> — Legalitas TPS B3, logbook, neraca, dan 100% manifest via FESTRONIK.</li>
-        <li><strong>Pilar 4: Pengendalian Udara</strong> — Emisi cerobong genset/pompa dan pelaporan inventarisasi emisi GRK (CO₂, CH₄, N₂O).</li>
-        <li><strong>Pilar 5: Pemulihan Lingkungan & Gakkum</strong> — Bebas sanksi hukum dan penanganan cepat insiden tumpahan.</li>
-      </ul>`;
-      recommendation = `Buka menu <strong>PERCA</strong> di sidebar untuk melihat capaian radar 5 pilar fasilitas Anda saat ini.`;
-    } else if (q.includes('emas') || q.includes('beyond') || q.includes('sroi') || q.includes('lca')) {
-      directAnswer = `Untuk meraih peringkat tertinggi <strong>PROPER EMAS</strong>, perusahaan wajib:
-      <ol>
-        <li>Lolos <strong>100% Kriteria Ketaatan (Compliance)</strong> tanpa catatan minor sekalipun.</li>
-        <li>Memiliki sertifikasi <strong>ISO 14001:2015</strong> yang masih aktif dengan sistem terintegrasi.</li>
-        <li>Menyusun kajian <strong>Life Cycle Assessment (LCA)</strong> terverifikasi pihak ketiga independen.</li>
-        <li>Memiliki program <strong>Ekoinovasi</strong> yang memiliki novelty tinggi (kebaruan teknologi/metode efisiensi sumber daya).</li>
-        <li>Menjalankan <strong>Inovasi Sosial (CSR)</strong> berbasis pemberdayaan masyarakat dengan rasio <strong>SROI &ge; 1 : 2.5</strong>.</li>
-        <li>Presentasi wawancara langsung <strong>Green Leadership</strong> oleh Operation Head / Terminal Manager di hadapan Dewan Pertimbangan PROPER.</li>
-      </ol>`;
-      recommendation = `Pastikan laporan perhitungan SROI dan dokumen DDE Ekoinovasi sudah disiapkan minimal 2 bulan sebelum batas unggah DRKPL di SIMPEL.`;
+    return results.slice(0, 3);
+  }
+
+  function inferSuggestedRoutes(query) {
+    const q = String(query || '').toLowerCase();
+    const ids = [];
+    const push = id => { if (ids.indexOf(id) < 0) ids.push(id); };
+    if (/limbah|b3|sludge|oli|kebisingan|iklim|pencahayaan|uv|voc|oksigen|o2|ambien|polusi|udara|emisi|genset|air limbah|ipal|ows|baku mutu|bml|nab/.test(q)) push('monitoring');
+    if (/dokumen|bukti|evidence|upload|simpan|file|foto|sampah|rkl|rpl/.test(q)) push('evidence');
+    if (/proper|hijau|emas|biru|merah|beyond|lca|sroi/.test(q)) push('proper');
+    if (/perca/.test(q)) push('perca');
+    if (/iso|14001|klausul|sml/.test(q)) push('iso14001');
+    if (/temuan|audit|open|kritis|tindak lanjut|reminder|sanksi/.test(q)) push('audit');
+    if (/prediksi|peringkat|jadwal audit|siap|kesiapan/.test(q)) push('predictive');
+    return ids.slice(0, 3);
+  }
+
+  function buildAppSnapshot() {
+    const scope = P.state ? P.state.scope() : { facility: 'tbbm-a', period: '2025/2026' };
+    const snap = {
+      facility: P.data ? P.data.facilityName(scope.facility) : scope.facility,
+      period: scope.period
+    };
+    try {
+      if (P.readiness) snap.properOverall = P.readiness.properSnapshot(scope).overall;
+      if (P.percaCalc) snap.percaIndex = P.percaCalc.index();
+      if (P.iso14001Calc) snap.isoIndex = P.iso14001Calc.index();
+      if (P.state) snap.openFindings = P.state.findings().filter(f => f.status === 'open').length;
+      if (P.b3Inventory) {
+        const s = P.b3Inventory.summary();
+        snap.b3Alerts = s.nearCount + s.overdueCount;
+      }
+      if (P.monitoringCalc) {
+        snap.overParams = P.monitoringCalc.params
+          .filter(p => P.monitoringCalc.status(p).key === 'over')
+          .map(p => p.name);
+      }
+    } catch (e) {}
+    return snap;
+  }
+
+  /* Konversi Markdown sederhana dari Gemini ke HTML aman */
+  function mdToHtml(md) {
+    let safe = ui.escapeHtml(String(md || ''));
+    // Bold
+    safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    // Inline code
+    safe = safe.replace(/`([^`]+)`/g, '<code>$1</code>');
+    // Bullet & numbered lines
+    const lines = safe.split(/\r?\n/);
+    let out = '';
+    let inUl = false;
+    let inOl = false;
+    lines.forEach(line => {
+      const t = line.trim();
+      if (/^[-*•]\s+/.test(t)) {
+        if (inOl) { out += '</ol>'; inOl = false; }
+        if (!inUl) { out += '<ul>'; inUl = true; }
+        out += '<li>' + t.replace(/^[-*•]\s+/, '') + '</li>';
+      } else if (/^\d+\.\s+/.test(t)) {
+        if (inUl) { out += '</ul>'; inUl = false; }
+        if (!inOl) { out += '<ol>'; inOl = true; }
+        out += '<li>' + t.replace(/^\d+\.\s+/, '') + '</li>';
+      } else {
+        if (inUl) { out += '</ul>'; inUl = false; }
+        if (inOl) { out += '</ol>'; inOl = false; }
+        if (t === '') out += '<br>';
+        else if (/^###\s+/.test(t)) out += '<p style="font-weight:700;margin:8px 0 4px">' + t.replace(/^###\s+/, '') + '</p>';
+        else out += '<p style="margin:4px 0">' + t + '</p>';
+      }
+    });
+    if (inUl) out += '</ul>';
+    if (inOl) out += '</ol>';
+    return out;
+  }
+
+  /* Fallback lokal yang tetap cerdas (Help Center + RAG + Kriteria Spesifik) saat offline / sebelum API Key dipasang */
+  function localFallbackAnswer(query, docs, matchedCriteria, reason) {
+    const q = String(query || '').toLowerCase();
+    const suggestedRoutes = inferSuggestedRoutes(query);
+    const citations = docs.map(d => ({ id: d.id, label: d.reference, title: d.title }));
+    const isHowToUpload = /upload|unggah|tambah|input|cara|masuk/.test(q) && /penerapan|evidence|bukti|dokumen/.test(q);
+    const routeHints = suggestedRoutes.map(id => {
+      const r = APP_ROUTES.find(x => x.id === id);
+      return r ? `<li><strong>${ui.escapeHtml(r.label)}</strong> — ${ui.escapeHtml(r.desc)}</li>` : '';
+    }).join('');
+
+    let html = '';
+    if (matchedCriteria && matchedCriteria.length) {
+      const c = matchedCriteria[0];
+      if (isHowToUpload) {
+        html = `<p>Untuk mengunggah bentuk penerapan pada <strong>${ui.escapeHtml(c.program)} ${ui.escapeHtml(c.code)} — ${ui.escapeHtml(c.name)}</strong>, ikuti langkah berikut:</p>
+          <ol>
+            <li>Buka menu <strong>${c.program === 'PROPER' ? 'PROPER Monitoring' : c.program === 'PERCA' ? 'PERCA' : 'ISO 14001 Monitoring'}</strong> di sidebar kiri (atau langsung klik tombol di bawah).</li>
+            <li>Pilih kriteria <strong>${ui.escapeHtml(c.code)} · ${ui.escapeHtml(c.name)}</strong>.</li>
+            <li>Gulir ke bagian <strong>Evidence Center</strong> lalu klik tombol <strong>+ Tambah Bentuk Penerapan</strong>.</li>
+            <li>Isi Nama Kegiatan, Deskripsi, Tanggal Pelaksanaan, Lokasi, PIC, Status, lalu unggah foto dokumentasi &amp; dokumen pendukung (PDF/Word/Excel).</li>
+            <li>Klik <strong>Simpan Penerapan</strong> — data otomatis masuk ke tabel kriteria dan Evidence Center terpusat.</li>
+          </ol>`;
+      } else {
+        html = `<p><strong>${ui.escapeHtml(c.program)} ${ui.escapeHtml(c.code)} — ${ui.escapeHtml(c.name)}</strong></p>
+          <p style="margin-top:6px">${ui.escapeHtml(c.description)}</p>
+          ${c.examples && c.examples.length ? `<p style="margin-top:8px"><strong>Contoh Bentuk Penerapan:</strong></p><ul>${c.examples.slice(0, 3).map(e => `<li>${ui.escapeHtml(e)}</li>`).join('')}</ul>` : ''}`;
+      }
+    } else if (docs.length) {
+      const top = docs[0];
+      html = `<p>Berdasarkan rujukan <strong>${ui.escapeHtml(top.title)}</strong> (${ui.escapeHtml(top.reference)}):</p>
+        <p style="margin-top:6px">${ui.escapeHtml(top.snippet)}</p>
+        <p style="margin-top:8px"><strong>Penerapan di Terminal BBM:</strong> ${ui.escapeHtml(top.facilityApp)}</p>`;
+      if (routeHints) {
+        html += `<p style="margin-top:8px"><strong>Menu PERMATA terkait:</strong></p><ul>${routeHints}</ul>`;
+      }
+    } else if (routeHints) {
+      html = `<p>Untuk kebutuhan tersebut di <strong>PERMATA</strong>, Anda dapat langsung menuju menu berikut:</p><ul>${routeHints}</ul>`;
     } else {
-      // General synthesis
-      directAnswer = `Berdasarkan telaah dokumen <strong>${primaryDoc.title}</strong> (${primaryDoc.reference}):<br><br>
-      ${primaryDoc.snippet}<br><br>
-      <strong>Penerapan pada Fasilitas PT Pertamina Patra Niaga:</strong><br>
-      ${primaryDoc.facilityApp}`;
-      recommendation = `Persiapkan berkas evidence pendukung: <em>${primaryDoc.evidenceRequired}</em> untuk memastikan kesiapan saat diaudit.`;
+      html = `<p>Saya dapat membantu menjawab pertanyaan regulasi (PROPER, PERCA, ISO 14001, baku mutu, Limbah B3) sekaligus memandu langkah operasional di aplikasi PERMATA.</p>
+        <p style="margin-top:6px">Coba tanyakan misalnya: <em>"Saya mau upload penerapan di PROPER kriteria 3, bagaimana caranya?"</em> atau <em>"Bentuk penerapan ISO 14001 klausul 5 seperti apa?"</em>.</p>`;
     }
+
+    const recNote = reason === 'NO_API_KEY'
+      ? 'Saat ini berjalan di Mode Lokal. Pasang GEMINI_API_KEY di Vercel → Settings → Environment Variables untuk mengaktifkan kecerdasan Gemini penuh.'
+      : (docs[0] ? 'Evidence yang perlu disiapkan: ' + docs[0].evidenceRequired : 'Klik tombol menu di bawah untuk langsung menuju halaman terkait.');
 
     return {
-      text: directAnswer,
-      citations: citations,
-      recommendation: recommendation
+      html,
+      plainText: matchedCriteria && matchedCriteria[0] ? matchedCriteria[0].description : (docs[0] ? docs[0].snippet : query),
+      citations,
+      suggestedRoutes,
+      deepLinks: (matchedCriteria || []).map(c => ({ label: `Buka ${c.program} ${c.code}`, hash: c.hash })),
+      recommendation: recNote,
+      mode: 'local'
     };
   }
 
   // ==============================================================
-  // 3. STATE & CHAT HISTORY
+  // 4. STATE & CHAT HISTORY
   // ==============================================================
   let activeFilter = 'all';
-  let chatHistory = [
-    {
+  let isBusy = false;
+  let aiStatusMode = 'ready'; // ready | gemini | local
+
+  function initialHistory() {
+    return [{
       role: 'bot',
       time: 'Baru saja',
-      text: `Halo! Saya <strong>PERMATA AI Regulatory Assistant (RAG Engine)</strong>. 
-      Saya dapat membantu Anda menjawab pertanyaan regulasi lingkungan, kriteria ketaatan & beyond compliance PROPER (Permen LH 7/2025), pedoman PERCA Pertamina, serta Baku Mutu Lingkungan fasilitas Terminal BBM A–D.<br><br>
-      Silakan tanyakan hal seputar regulasi atau pilih pertanyaan cepat di bawah.`,
+      plainText: 'Halo! Saya PERMATA AI Regulatory Assistant.',
+      html: `<p>Halo! Saya <strong>PERMATA AI Regulatory Assistant</strong> — asisten regulasi lingkungan (RAG) sekaligus <strong>Help Center</strong> aplikasi PERMATA.</p>
+        <p style="margin-top:6px">Anda dapat menanyakan apa saja dengan bahasa sehari-hari, misalnya:</p>
+        <ul>
+          <li>Ketentuan regulasi &amp; baku mutu (PROPER, PERCA, ISO 14001, PP 22/2021, Permenaker 5/2018, Limbah B3).</li>
+          <li>Panduan mencari fitur/data di PERMATA (misal: <em>"Di mana cek pencemaran udara atau stok limbah B3?"</em>).</li>
+          <li>Prioritas tindak lanjut berdasarkan kondisi data fasilitas Anda saat ini.</li>
+        </ul>`,
       citations: [
-        { id: 'rag-doc-01', label: 'Permen LH/BPLH 7/2025', title: 'Persetujuan Lingkungan' },
-        { id: 'rag-doc-06', label: 'Pedoman PERCA 2024', title: 'Ketentuan 5 Aspek PERCA' }
+        { id: 'rag-doc-01', label: 'Permen LH/BPLH 7/2025', title: 'PROPER' },
+        { id: 'rag-doc-03', label: 'PP 22/2021 Ps. 296', title: 'Limbah B3' }
       ],
-      recommendation: 'Seluruh jawaban disertai rujukan hukum resmi dan implikasi teknis lapangan.'
-    }
-  ];
+      suggestedRoutes: ['monitoring', 'evidence', 'predictive'],
+      recommendation: 'Seluruh jawaban memadukan rujukan regulasi resmi dan navigasi langsung ke menu PERMATA.'
+    }];
+  }
+
+  let chatHistory = initialHistory();
 
   // ==============================================================
-  // 4. VIEW RENDER & MOUNT
+  // 5. RENDER & MOUNT
   // ==============================================================
-  function render(ctx) {
+  function render() {
+    const badgeLabel = aiStatusMode === 'gemini'
+      ? 'Gemini AI + RAG Aktif'
+      : aiStatusMode === 'local'
+        ? 'RAG Lokal (Siap Gemini)'
+        : 'Gemini AI + RAG';
+
     return `
       <div class="rag-container">
-        <!-- Main Chat Panel -->
         <div class="rag-main-card">
           <div class="rag-header">
             <div class="rag-header-left">
               <div class="rag-avatar">${ui.icon('bot')}</div>
               <div class="rag-header-title">
-                <strong>AI Regulatory Assistant (RAG)</strong>
-                <span>Knowledge Base: ${KNOWLEDGE_CORPUS.length} Dokumen Regulasi Lingkungan Terindeks • Live Model</span>
+                <strong>AI Regulatory Assistant &amp; Help Center</strong>
+                <span>${KNOWLEDGE_CORPUS.length} Dokumen Regulasi Terindeks · Terhubung Peta Menu &amp; Data PERMATA</span>
               </div>
             </div>
-            <div class="ai-badge ai-badge--sparkle">
-              ${ui.icon('sparkles')} RAG Grounded
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <button class="btn btn--ghost btn--sm" type="button" id="ragResetBtn" title="Mulai percakapan baru">${ui.icon('rotate-ccw')} Reset</button>
+              <div class="ai-badge ai-badge--sparkle">
+                ${ui.icon('sparkles')} ${badgeLabel}
+              </div>
             </div>
           </div>
 
-          <!-- Category Filter Bar -->
           <div class="rag-filters" id="ragFilterBar">
-            <button class="rag-filter-btn ${activeFilter === 'all' ? 'active' : ''}" data-cat="all">Semua Regulasi</button>
-            <button class="rag-filter-btn ${activeFilter === 'proper' ? 'active' : ''}" data-cat="proper">Kriteria PROPER (Permen LH 7/2025)</button>
-            <button class="rag-filter-btn ${activeFilter === 'perca' ? 'active' : ''}" data-cat="perca">Ketentuan PERCA Pertamina</button>
-            <button class="rag-filter-btn ${activeFilter === 'bml' ? 'active' : ''}" data-cat="bml">Baku Mutu (PP 22/2021 & Permen LHK 11)</button>
-            <button class="rag-filter-btn ${activeFilter === 'internal' ? 'active' : ''}" data-cat="internal">SOP Internal Fasilitas</button>
+            <button class="rag-filter-btn ${activeFilter === 'all' ? 'active' : ''}" data-cat="all">Semua Topik</button>
+            <button class="rag-filter-btn ${activeFilter === 'proper' ? 'active' : ''}" data-cat="proper">PROPER &amp; ISO 14001</button>
+            <button class="rag-filter-btn ${activeFilter === 'perca' ? 'active' : ''}" data-cat="perca">PERCA</button>
+            <button class="rag-filter-btn ${activeFilter === 'bml' ? 'active' : ''}" data-cat="bml">Baku Mutu &amp; NAB</button>
+            <button class="rag-filter-btn ${activeFilter === 'internal' ? 'active' : ''}" data-cat="internal">SOP Internal</button>
           </div>
 
-          <!-- Chat Messages Area -->
           <div class="rag-chat-history" id="ragChatHistory">
-            ${chatHistory.map((msg, idx) => renderMessage(msg, idx)).join('')}
+            ${chatHistory.map(renderMessage).join('')}
           </div>
 
-          <!-- Quick Suggestion Prompts -->
           <div class="rag-prompts-bar" id="ragPromptsBar">
-            <button class="rag-prompt-pill" data-ask="Apa saja syarat mutlak agar tidak jatuh ke peringkat PROPER Merah?">
-              ${ui.icon('shield-alert')} Syarat Mutlak Lolos PROPER Biru?
+            <button class="rag-prompt-pill" data-ask="Saya mau upload penerapan di PROPER kriteria 3, bagaimana caranya?">
+              ${ui.icon('upload')} Cara Upload PROPER Kriteria 3
             </button>
-            <button class="rag-prompt-pill" data-ask="Berapa Baku Mutu Emisi Genset dan Pompa PMK dan persyaratan Persetujuan Teknis emisi?">
-              ${ui.icon('factory')} Baku Mutu Emisi Genset & Pompa PMK?
+            <button class="rag-prompt-pill" data-ask="Bentuk penerapan ISO 14001 klausul 5 seperti apa di Terminal BBM?">
+              ${ui.icon('shield-check')} Contoh ISO 14001 Klausul 5
             </button>
-            <button class="rag-prompt-pill" data-ask="Berapa batas kebisingan lingkungan kerja 8 jam menurut Permenaker 5/2018?">
-              ${ui.icon('volume-2')} Batas NAB Kebisingan Lingkungan Kerja?
+            <button class="rag-prompt-pill" data-ask="Di mana saya bisa melihat data pencemaran udara dan batas masa simpan limbah B3 di aplikasi ini?">
+              ${ui.icon('compass')} Cari Menu Udara &amp; Limbah B3
             </button>
-            <button class="rag-prompt-pill" data-ask="Bagaimana 5 pilar penilaian PERCA Pertamina?">
-              ${ui.icon('scale')} 5 Pilar Kinerja PERCA Pertamina?
-            </button>
-            <button class="rag-prompt-pill" data-ask="Apa saja kriteria beyond compliance untuk raih peringkat PROPER EMAS?">
-              ${ui.icon('award')} Cara Meraih PROPER EMAS (SROI & LCA)?
+            <button class="rag-prompt-pill" data-ask="Apa yang paling mendesak harus saya bereskan hari ini berdasarkan data aplikasi PERMATA saat ini?">
+              ${ui.icon('alert-triangle')} Prioritas Mendesak Hari Ini
             </button>
           </div>
 
-          <!-- Chat Input Form -->
           <form class="rag-input-form" id="ragInputForm">
             <div class="rag-input-box">
-              <input type="text" id="ragQueryInput" placeholder="Tanyakan seputar regulasi lingkungan, baku mutu, PROPER, atau PERCA..." autocomplete="off">
+              <input type="text" id="ragQueryInput" placeholder="Tanyakan regulasi, contoh penerapan, atau cara mencari fitur di PERMATA..." autocomplete="off">
             </div>
             <button type="submit" class="rag-send-btn" id="ragSendBtn">
               ${ui.icon('send')} Kirim
@@ -386,13 +469,12 @@
           </form>
         </div>
 
-        <!-- Right Side: Knowledge Base Explorer -->
         <aside class="rag-side-card">
           <div class="rag-side-title">
             ${ui.icon('book-open')} Dokumen Regulasi Terindeks
           </div>
-          <p style="margin:0;font-size:12px;color:var(--slate);line-height:1.4">
-            Model RAG mengambil rujukan dari dokumen resmi berikut untuk menghasilkan jawaban terverifikasi:
+          <p style="margin:0;font-size:12px;color:var(--slate);line-height:1.45">
+            Klik dokumen di bawah untuk melihat ringkasan ketentuan &amp; contoh penerapannya:
           </p>
 
           <div class="rag-doc-list">
@@ -406,49 +488,66 @@
               </div>
             `).join('')}
           </div>
-
-          <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border);font-size:11.5px;color:var(--slate);line-height:1.4">
-            <strong style="color:var(--forest)">${ui.icon('lightbulb')} Tips RAG Assistant:</strong> Klik salah satu dokumen di atas untuk membaca kutipan regulasi &amp; panduan teknis implementasi lapangan.
-          </div>
         </aside>
-      </div>
-    `;
+      </div>`;
   }
 
-  function renderMessage(msg, idx) {
+  function renderMessage(msg) {
     if (msg.role === 'user') {
       return `
         <div class="rag-bubble rag-bubble--user">
           <div class="rag-bubble-body">
             <p>${ui.escapeHtml(msg.text)}</p>
           </div>
-        </div>
-      `;
+        </div>`;
     }
+
+    if (msg.role === 'typing') {
+      return `
+        <div class="rag-bubble rag-bubble--bot" id="ragTypingBubble">
+          <div class="rag-avatar" style="width:32px;height:32px;border-radius:10px;flex-shrink:0">${ui.icon('bot')}</div>
+          <div class="rag-bubble-body">
+            <div class="rag-bubble-meta"><span><strong>PERMATA AI</strong> • Sedang menelaah regulasi &amp; data...</span></div>
+            <div class="rag-bubble-text" style="color:var(--slate);font-style:italic">Menyusun jawaban terverifikasi...</div>
+          </div>
+        </div>`;
+    }
+
+    const deepButtons = (msg.deepLinks || []).map(dl =>
+      `<a class="btn btn--primary btn--sm" href="${dl.hash}" style="font-size:11.5px">${ui.icon('external-link')} ${ui.escapeHtml(dl.label)} ${ui.icon('arrow-right')}</a>`
+    ).join('');
+
+    const routeButtons = deepButtons + (msg.suggestedRoutes || []).map(rid => {
+      const r = APP_ROUTES.find(x => x.id === rid);
+      if (!r) return '';
+      return `<a class="btn btn--soft btn--sm" href="${r.hash}" style="font-size:11.5px">${ui.icon(r.icon)} Buka ${ui.escapeHtml(r.label)} ${ui.icon('arrow-right')}</a>`;
+    }).filter(Boolean).join('');
 
     return `
       <div class="rag-bubble rag-bubble--bot">
-        <div class="rag-avatar" style="width:32px;height:32px;border-radius:10px;flex-shrink:0">
-          ${ui.icon('bot')}
-        </div>
+        <div class="rag-avatar" style="width:32px;height:32px;border-radius:10px;flex-shrink:0">${ui.icon('bot')}</div>
         <div class="rag-bubble-body">
           <div class="rag-bubble-meta">
-            <span><strong>PERMATA AI</strong> • Regulatory Knowledge</span>
+            <span><strong>PERMATA AI</strong> • ${msg.model ? ui.escapeHtml(msg.model) : 'Regulatory & Help Center'}</span>
             <span>${msg.time || 'Baru saja'}</span>
           </div>
-          <div class="rag-bubble-text">
-            ${msg.text}
-          </div>
+          <div class="rag-bubble-text">${msg.html || msg.text || ''}</div>
+
+          ${routeButtons ? `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+              ${routeButtons}
+            </div>
+          ` : ''}
 
           ${msg.recommendation ? `
             <div class="rag-recommendation-box">
-              <strong>${ui.icon('lightbulb')} Rekomendasi Operasional:</strong> ${msg.recommendation}
+              <strong>${ui.icon('lightbulb')} Catatan:</strong> ${ui.escapeHtml(msg.recommendation)}
             </div>
           ` : ''}
 
           ${msg.citations && msg.citations.length ? `
             <div class="rag-citations">
-              <span class="rag-citations-label">${ui.icon('check-check')} Rujukan Regulasi Terverifikasi (RAG Citations):</span>
+              <span class="rag-citations-label">${ui.icon('check-check')} Rujukan Regulasi (RAG):</span>
               <div class="rag-citation-chips">
                 ${msg.citations.map(c => `
                   <button type="button" class="rag-cite-chip" data-view-doc="${c.id}">
@@ -459,99 +558,152 @@
             </div>
           ` : ''}
         </div>
-      </div>
-    `;
+      </div>`;
   }
 
   function openDocDetailModal(docId) {
     const doc = KNOWLEDGE_CORPUS.find(d => d.id === docId);
     if (!doc) return;
-
     ui.modal({
       title: doc.title,
       subtitle: doc.reference,
       size: 'lg',
       body: `
-        <div style="font-family:inherit;font-size:13.5px;line-height:1.6;color:#2D3E35;display:flex;flex-direction:column;gap:14px">
+        <div style="font-size:13.5px;line-height:1.6;color:#2D3E35;display:flex;flex-direction:column;gap:14px">
           <div style="background:#F1F8F4;border-left:4px solid var(--forest);padding:12px 16px;border-radius:4px">
-            <strong style="color:var(--forest);display:block;margin-bottom:4px">Ketentuan Regulasi Resmi:</strong>
+            <strong style="color:var(--forest);display:block;margin-bottom:4px">Ketentuan Regulasi:</strong>
             ${ui.escapeHtml(doc.snippet)}
           </div>
-
           <div>
-            <strong style="color:var(--dark);display:block;margin-bottom:4px">Penerapan Spesifik di Fasilitas PT Pertamina Patra Niaga:</strong>
+            <strong style="color:var(--dark);display:block;margin-bottom:4px">Penerapan di Fasilitas Terminal BBM:</strong>
             <p style="margin:0;color:#374151">${ui.escapeHtml(doc.facilityApp)}</p>
           </div>
-
           <div style="background:#FAFDFB;border:1px solid var(--border);padding:12px 16px;border-radius:8px">
-            <strong style="color:var(--dark);display:block;margin-bottom:4px">Berkas Evidence / Dokumen Pembuktian yang Diperlukan:</strong>
+            <strong style="color:var(--dark);display:block;margin-bottom:4px">Evidence / Dokumen Pembuktian:</strong>
             <span style="color:var(--slate)">${ui.escapeHtml(doc.evidenceRequired)}</span>
           </div>
-        </div>
-      `,
-      footer: `
-        <button class="btn btn--primary" data-modal-close>Tutup</button>
-      `
+        </div>`,
+      footer: `<button class="btn btn--primary" data-modal-close>Tutup</button>`
     });
   }
 
-  function handleUserQuery(query, container) {
-    if (!query || !query.trim()) return;
-    const cleanQ = query.trim();
-
-    // Add user message
-    chatHistory.push({
-      role: 'user',
-      text: cleanQ,
-      time: 'Baru saja'
-    });
-
-    // Run RAG retrieval & answer synthesis
-    const matchedDocs = searchKnowledgeBase(cleanQ, activeFilter);
-    const synthesized = synthesizeAnswer(cleanQ, matchedDocs);
-
-    // Add bot answer
-    chatHistory.push({
-      role: 'bot',
-      text: synthesized.text,
-      time: 'Baru saja',
-      citations: synthesized.citations,
-      recommendation: synthesized.recommendation
-    });
-
-    // Re-render chat history
+  function repaintChat(container) {
     const historyEl = container.querySelector('#ragChatHistory');
-    if (historyEl) {
-      historyEl.innerHTML = chatHistory.map((msg, idx) => renderMessage(msg, idx)).join('');
-      historyEl.scrollTop = historyEl.scrollHeight;
-      ui.refreshIcons();
-    }
+    if (!historyEl) return;
+    historyEl.innerHTML = chatHistory.map(renderMessage).join('');
+    historyEl.scrollTop = historyEl.scrollHeight;
+    ui.refreshIcons();
   }
 
-  function mount(root, ctx) {
-    // Form submit
+  async function handleUserQuery(query, container) {
+    if (isBusy || !query || !query.trim()) return;
+    const cleanQ = query.trim();
+    isBusy = true;
+
+    const sendBtn = container.querySelector('#ragSendBtn');
+    if (sendBtn) sendBtn.disabled = true;
+
+    const priorHistory = chatHistory
+      .filter(m => m.role === 'user' || m.role === 'bot')
+      .slice(-8)
+      .map(m => ({ role: m.role, text: m.role === 'user' ? m.text : (m.plainText || '') }));
+
+    chatHistory.push({ role: 'user', text: cleanQ, time: 'Baru saja' });
+    chatHistory.push({ role: 'typing' });
+    repaintChat(container);
+
+    const matchedDocs = searchKnowledgeBase(cleanQ, activeFilter);
+    const matchedCriteria = findMatchedCriteria(cleanQ);
+    const citations = matchedDocs.map(d => ({ id: d.id, label: d.reference, title: d.title }));
+    const deepLinks = matchedCriteria.map(c => ({ label: `Buka ${c.program} ${c.code}`, hash: c.hash }));
+    let botReply = null;
+
+    // Panggil Vercel Serverless Function (/api/chat) bila berjalan di HTTP/HTTPS
+    const canCallApi = location.protocol === 'http:' || location.protocol === 'https:';
+    if (canCallApi) {
+      try {
+        const resp = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: cleanQ,
+            history: priorHistory,
+            retrievedChunks: matchedDocs,
+            matchedCriteria,
+            appRoutes: APP_ROUTES,
+            appSnapshot: buildAppSnapshot()
+          })
+        });
+        const json = await resp.json();
+        if (json && json.ok && json.answer) {
+          aiStatusMode = 'gemini';
+          const routes = (json.suggestedRoutes && json.suggestedRoutes.length)
+            ? json.suggestedRoutes
+            : inferSuggestedRoutes(cleanQ);
+          botReply = {
+            role: 'bot',
+            time: 'Baru saja',
+            model: 'Gemini AI + RAG',
+            plainText: json.answer,
+            html: mdToHtml(json.answer),
+            citations,
+            suggestedRoutes: routes,
+            deepLinks,
+            recommendation: matchedDocs[0] ? ('Evidence terkait: ' + matchedDocs[0].evidenceRequired) : ''
+          };
+        } else {
+          aiStatusMode = 'local';
+          const fb = localFallbackAnswer(cleanQ, matchedDocs, matchedCriteria, json && json.reason);
+          botReply = Object.assign({ role: 'bot', time: 'Baru saja', model: 'Mode Lokal (RAG)' }, fb);
+        }
+      } catch (e) {
+        aiStatusMode = 'local';
+        const fb = localFallbackAnswer(cleanQ, matchedDocs, matchedCriteria, 'NETWORK');
+        botReply = Object.assign({ role: 'bot', time: 'Baru saja', model: 'Mode Lokal (RAG)' }, fb);
+      }
+    } else {
+      await new Promise(r => setTimeout(r, 420));
+      aiStatusMode = 'local';
+      const fb = localFallbackAnswer(cleanQ, matchedDocs, matchedCriteria, 'OFFLINE');
+      botReply = Object.assign({ role: 'bot', time: 'Baru saja', model: 'Mode Lokal (Offline)' }, fb);
+    }
+
+    // Hapus indikator typing & tampilkan jawaban
+    chatHistory = chatHistory.filter(m => m.role !== 'typing');
+    chatHistory.push(botReply);
+    isBusy = false;
+    if (sendBtn) sendBtn.disabled = false;
+    repaintChat(container);
+  }
+
+  function mount(root) {
     const form = root.querySelector('#ragInputForm');
     const input = root.querySelector('#ragQueryInput');
     if (form && input) {
       form.addEventListener('submit', e => {
         e.preventDefault();
         const val = input.value;
-        if (val) {
-          handleUserQuery(val, root);
+        if (val && !isBusy) {
           input.value = '';
+          handleUserQuery(val, root);
         }
       });
     }
 
-    // Quick prompt buttons
+    const resetBtn = root.querySelector('#ragResetBtn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        chatHistory = initialHistory();
+        repaintChat(root);
+      });
+    }
+
     root.querySelectorAll('[data-ask]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const question = btn.getAttribute('data-ask');
-        handleUserQuery(question, root);
+        if (!isBusy) handleUserQuery(btn.getAttribute('data-ask'), root);
       });
     });
 
-    // Filter category buttons
     root.querySelectorAll('#ragFilterBar [data-cat]').forEach(btn => {
       btn.addEventListener('click', () => {
         activeFilter = btn.getAttribute('data-cat');
@@ -560,27 +712,20 @@
       });
     });
 
-    // Click citation or doc item to view full document excerpt
     root.addEventListener('click', e => {
       const citeBtn = e.target.closest('[data-view-doc]');
-      if (citeBtn) {
-        const docId = citeBtn.getAttribute('data-view-doc');
-        openDocDetailModal(docId);
-      }
+      if (citeBtn) openDocDetailModal(citeBtn.getAttribute('data-view-doc'));
     });
 
-    // Scroll chat to bottom
     const historyEl = root.querySelector('#ragChatHistory');
-    if (historyEl) {
-      historyEl.scrollTop = historyEl.scrollHeight;
-    }
+    if (historyEl) historyEl.scrollTop = historyEl.scrollHeight;
   }
 
   P.views = P.views || {};
   P.views.ai = { render, mount };
   P.aiRag = {
     search: searchKnowledgeBase,
-    ask: synthesizeAnswer,
-    getCorpus: () => KNOWLEDGE_CORPUS
+    getCorpus: () => KNOWLEDGE_CORPUS,
+    getRoutes: () => APP_ROUTES
   };
 })(window);

@@ -642,18 +642,16 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 18px;
+  padding: 16px 20px;
   margin-bottom: 16px;
-  border-radius: var(--r-lg);
-  border: 1px solid rgba(217, 83, 79, .32);
-  border-left: 5px solid var(--red);
-  background: linear-gradient(135deg, #FFF7F7 0%, #FFFBEB 100%);
+  border-radius: var(--r-xl);
+  border: 1px solid rgba(217, 83, 79, .24);
+  background: #FFFFFF;
   box-shadow: var(--shadow-sm);
 }
 
 .find-reminder.is-clear {
   border-color: var(--line-strong);
-  border-left-color: var(--forest);
   background: var(--green-50);
 }
 

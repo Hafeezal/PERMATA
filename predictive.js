@@ -1,639 +1,401 @@
-/* PERMATA - Predictive AI & Simulasi Audit
- * Memproyeksikan peringkat PROPER & PERCA berdasarkan sisa waktu audit,
- * ketaatan tiap regulasi, analisis gap "Apa yang bisa dikejar", dan what-if simulator.
+/* PERMATA - AI Predictive Audit (PROPER, PERCA, & Asesmen Kesiapan ISO 14001)
+ * Membaca data aktual dari seluruh modul PERMATA (kriteria, Evidence Center,
+ * Status Lingkungan Kerja, Limbah B3, & Tracking Temuan) tanpa slider simulasi.
  */
 (function (global) {
   const P = global.PERMATA = global.PERMATA || {};
+  const data = P.data;
   const ui = P.ui;
 
-  // Initial simulation state
-  let simState = {
-    daysRemaining: 45,
-    complianceScore: 79,
-    beyondScore: 64,
-    b3Score: 75,
-    waterScore: 70,
-    airScore: 60,
-    isoScore: 90,
-    percaScore: 82,
-    openFindings: 3
-  };
+  let activeTab = 'proper'; // proper | perca | iso14001
+  let todayDate = '2026-10-20';
+  let properAuditDate = '2026-11-20';
+  let percaAuditDate = '2026-11-25';
 
-  // Base state backup for resetting
-  const defaultBase = Object.assign({}, simState);
-
-  // Sinkronkan skor air & udara dengan data riil menu Status Lingkungan Kerja (vs baku mutu regulasi)
-  function monitoringSignals() {
-    const calc = P.monitoringCalc;
-    if (!calc) return null;
-    const pick = cats => calc.params.filter(p => cats.indexOf(p.cat) >= 0).map(p => {
-      const st = calc.status(p, calc.latest(p).value);
-      return { name: p.name, key: st.key };
-    });
-    const score = list => list.length ? Math.round(list.reduce((s, x) => s + (x.key === 'ok' ? 100 : x.key === 'near' ? 85 : 40), 0) / list.length) : null;
-    const water = pick(['water']);
-    const air = pick(['emission', 'ambient']);
-    return { water, air, waterScore: score(water), airScore: score(air),
-      over: water.concat(air).filter(x => x.key === 'over') };
+  function daysDiff(fromISO, toISO) {
+    const a = new Date(fromISO + 'T00:00:00').getTime();
+    const b = new Date(toISO + 'T00:00:00').getTime();
+    if (isNaN(a) || isNaN(b)) return 30;
+    return Math.round((b - a) / 86400000);
   }
 
-  const MON = monitoringSignals();
-  if (MON) {
-    if (MON.waterScore !== null) { simState.waterScore = MON.waterScore; defaultBase.waterScore = MON.waterScore; }
-    if (MON.airScore !== null) { simState.airScore = MON.airScore; defaultBase.airScore = MON.airScore; }
+  function liveSignals() {
+    const findings = P.state ? P.state.findings() : [];
+    const openFindings = findings.filter(f => f.status === 'open');
+    const overParams = P.monitoringCalc
+      ? P.monitoringCalc.params.filter(p => P.monitoringCalc.status(p).key === 'over')
+      : [];
+    const b3Sum = P.b3Inventory ? P.b3Inventory.summary() : { nearCount: 0, overdueCount: 0, alerts: [] };
+    return { findings, openFindings, overParams, b3Sum };
   }
 
-  // ==============================================================
-  // 1. PREDICTIVE AI RATING & PROBABILITY ENGINE
-  // ==============================================================
-  function calculatePrediction(state) {
-    const days = Number(state.daysRemaining);
-    const b3 = Number(state.b3Score);
-    const water = Number(state.waterScore);
-    const air = Number(state.airScore);
-    const comp = Number(state.complianceScore);
-    const beyond = Number(state.beyondScore);
-    const iso = Number(state.isoScore);
-    const perca = Number(state.percaScore);
-    const findings = Number(state.openFindings);
-
-    // Rate of improvement velocity: how much can be fixed within daysRemaining
-    // ~1.5 points per week (7 days) for compliance if prioritized
-    const weeks = Math.max(1, days / 7);
-    const projectedB3 = Math.min(100, b3 + (weeks * 4));
-    const projectedWater = Math.min(100, water + (weeks * 4.5));
-    const projectedComp = Math.min(100, (b3 + water + air + comp * 3) / 6 + (weeks * 3.5));
-    const projectedBeyond = Math.min(100, beyond + (weeks * 2.2));
-
-    let rank = 'Hijau';
-    let rankColor = '#159B63';
-    let probEmas = 0;
-    let probHijau = 0;
-    let probBiru = 0;
-    let probMerah = 0;
-    let confidence = 92;
-
-    // Critical Blocker Check: If B3 or Water < 70% and days < 14 -> High Red Risk
-    if ((b3 < 70 || water < 60) && days < 14) {
-      rank = 'Merah';
-      rankColor = '#E11D48';
-      probMerah = 65;
-      probBiru = 30;
-      probHijau = 5;
-      probEmas = 0;
-    } else if (projectedComp < 90) {
-      // Compliance won't reach 100% in time -> Blue or Red
-      rank = 'Biru';
-      rankColor = '#2563EB';
-      probBiru = 65;
-      probMerah = 20;
-      probHijau = 15;
-      probEmas = 0;
-    } else {
-      // Compliance satisfies 100% requirement
-      if (projectedBeyond >= 82 && iso >= 90 && perca >= 85 && findings <= 1) {
-        rank = 'Emas';
-        rankColor = '#D4A72C';
-        probEmas = Math.min(85, Math.round(50 + (projectedBeyond - 80) * 2.5));
-        probHijau = 100 - probEmas;
-        probBiru = 0;
-        probMerah = 0;
-      } else if (projectedBeyond >= 65 && iso >= 80) {
-        rank = 'Hijau';
-        rankColor = '#159B63';
-        probHijau = Math.min(88, Math.round(60 + (projectedBeyond - 60) * 1.5));
-        probEmas = Math.max(5, Math.round((projectedBeyond - 70) * 1.2));
-        probBiru = Math.max(5, 100 - probHijau - probEmas);
-        probMerah = 0;
-      } else {
-        rank = 'Biru';
-        rankColor = '#2563EB';
-        probBiru = 70;
-        probHijau = 25;
-        probEmas = 5;
-        probMerah = 0;
-      }
-    }
-
-    // Gap analysis generator: What can be sprinted right now
-    const actionPlan = generateActionPlan(state, days);
-
-    return {
-      rank,
-      rankColor,
-      confidence,
-      probEmas,
-      probHijau,
-      probBiru,
-      probMerah,
-      projectedComp: Math.round(projectedComp),
-      projectedBeyond: Math.round(projectedBeyond),
-      actionPlan
+  /* ---------------- 1. TAB PROPER ---------------- */
+  function renderProperTab(ctx) {
+    const scope = ctx.scope;
+    const daysLeft = daysDiff(todayDate, properAuditDate);
+    const sig = liveSignals();
+    const snap = P.readiness ? P.readiness.properSnapshot(scope) : {
+      overall: 85, compliance: { score: 88, target: 95 }, beyond: { score: 72, target: 75 }
     };
+
+    const compRows = P.readiness ? P.readiness.criteriaRows('compliance', scope) : [];
+    const beyondRows = P.readiness ? P.readiness.criteriaRows('beyond', scope) : [];
+    const allRows = compRows.concat(beyondRows);
+    const evProper = P.state && P.state.evidenceRecords
+      ? P.state.evidenceRecords().filter(r => r.program === 'PROPER') : [];
+
+    // Logika prediksi peringkat berbasis data aktual + sisa waktu menuju audit
+    const hasCriticalBlocker = sig.b3Sum.overdueCount > 0 || sig.overParams.length >= 2 || snap.compliance.score < 70;
+    let predicted = 'Biru';
+    let nextTarget = 'Hijau';
+    let rankColor = '#2563EB';
+    let rationale = '';
+
+    if (hasCriticalBlocker && daysLeft <= 14) {
+      predicted = 'Merah';
+      nextTarget = 'Biru';
+      rankColor = '#D9534F';
+      rationale = `Dengan sisa waktu ${Math.max(0, daysLeft)} hari menuju audit pemerintah, terdapat penghambat kritis (limbah B3 terlambat atau pelampauan baku mutu) yang berisiko menggugurkan ketaatan.`;
+    } else if (snap.compliance.score >= 95 && snap.beyond.score >= 85 && sig.openFindings.length <= 1 && sig.b3Sum.overdueCount === 0 && sig.overParams.length === 0) {
+      predicted = 'Emas';
+      nextTarget = 'Pertahankan Emas';
+      rankColor = '#D4A72C';
+      rationale = `Ketaatan (${snap.compliance.score}%) dan Beyond Compliance (${snap.beyond.score}%) berada pada level sangat kuat tanpa temuan kritis terbuka.`;
+    } else if (snap.compliance.score >= 90 && snap.beyond.score >= 70 && sig.b3Sum.overdueCount === 0 && sig.overParams.length <= 1) {
+      predicted = 'Hijau';
+      nextTarget = 'Emas';
+      rankColor = '#087B50';
+      rationale = `Kesiapan ketaatan (${snap.compliance.score}%) dan Beyond Compliance (${snap.beyond.score}%) mendukung pencapaian Peringkat Hijau apabila temuan aktif ditutup sebelum hari-H.`;
+    } else {
+      predicted = 'Biru';
+      nextTarget = 'Hijau';
+      rankColor = '#2563EB';
+      rationale = `Ketaatan dasar terpenuhi (${snap.compliance.score}%), namun untuk menembus Peringkat Hijau masih diperlukan penguatan pada beberapa kriteria ketaatan/beyond compliance dan penutupan temuan sebelum tanggal audit.`;
+    }
+
+    const strengths = allRows.slice().sort((a, b) => b.score - a.score).slice(0, 3);
+    const pushTargets = (nextTarget === 'Biru' ? compRows : (nextTarget === 'Hijau' ? compRows.concat(beyondRows) : beyondRows))
+      .slice()
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 3);
+
+    const orbTone = predicted.toLowerCase(); // emas | hijau | biru | merah | hitam
+
+    return `
+      <!-- BAR TANGGAL AUDIT PEMERINTAH -->
+      <div class="pa-date-bar">
+        <div class="pa-date-copy">
+          <strong>${ui.icon('calendar-days')} Jadwal Audit PROPER Pemerintah</strong>
+          <span>Atur tanggal hari ini &amp; tanggal verifikasi pemerintah untuk menghitung proyeksi kesiapan pada hari-H.</span>
+        </div>
+        <div class="pa-date-inputs">
+          <label class="mon-filter-item">Hari Ini: <input type="date" id="paTodayDate" value="${todayDate}"></label>
+          <label class="mon-filter-item">Tanggal Audit: <input type="date" id="paProperAudit" value="${properAuditDate}"></label>
+          <span class="pa-days-pill">${daysLeft >= 0 ? `Sisa ${daysLeft} hari menuju audit` : `Lewat ${Math.abs(daysLeft)} hari`}</span>
+        </div>
+      </div>
+
+      <!-- HERO PREDIKSI PROPER -->
+      <section class="pa-hero">
+        <div class="pa-hero-left">
+          <span class="pa-eyebrow">PROYEKSI AI PREDICTIVE AUDIT · PROPER (PERMEN LH/BPLH 7/2025)</span>
+          <h2>Proyeksi Peringkat Hari-H: <span style="color:${rankColor}">${predicted.toUpperCase()}</span></h2>
+          <p>${ui.escapeHtml(rationale)}</p>
+          <div class="pa-meta-chips">
+            <span class="badge badge--green">Ketaatan: ${snap.compliance.score}%</span>
+            <span class="badge badge--blue">Beyond Compliance: ${snap.beyond.score}%</span>
+            <span class="badge badge--gray">Evidence PROPER: ${evProper.length} rekaman</span>
+            <span class="badge ${sig.openFindings.length ? 'badge--red' : 'badge--green'}">Temuan OPEN: ${sig.openFindings.length}</span>
+            ${sig.b3Sum.overdueCount ? `<span class="badge badge--red">Limbah B3 Terlambat: ${sig.b3Sum.overdueCount} batch</span>` : ''}
+          </div>
+        </div>
+        <div class="pa-rank-orb pa-orb--${orbTone}">
+          <span>PREDIKSI</span>
+          <strong>${predicted.toUpperCase()}</strong>
+          <small>Target: ${nextTarget}</small>
+        </div>
+      </section>
+
+      <!-- KELEBIHAN VS KEKURANGAN -->
+      <div class="pa-two-col">
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title">${ui.icon('check-circle-2')} Kelebihan &amp; Kekuatan Saat Ini</div>
+          </div>
+          <div class="pa-list">
+            ${strengths.map(r => `
+              <div class="pa-list-item is-good">
+                <div>
+                  <strong>${r.criterion.code} · ${ui.escapeHtml(r.criterion.name)}</strong>
+                  <span>Kesiapan ${r.score}% · Siap menjadi poin kekuatan saat verifikasi lapangan.</span>
+                </div>
+                <span class="badge badge--green">${r.score}%</span>
+              </div>`).join('')}
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div class="panel-title">${ui.icon('alert-triangle')} Kekurangan &amp; Penghambat Utama</div>
+          </div>
+          <div class="pa-list">
+            ${sig.b3Sum.overdueCount ? `
+              <div class="pa-list-item is-bad">
+                <div>
+                  <strong>${sig.b3Sum.overdueCount} Batch Limbah B3 Melewati Batas Simpan</strong>
+                  <span>Pelanggaran masa simpan PP 22/2021 Ps. 296 berisiko menjatuhkan ketaatan.</span>
+                </div>
+                <a class="btn btn--soft btn--sm" href="#/monitoring">Cek B3</a>
+              </div>` : ''}
+            ${sig.overParams.map(p => `
+              <div class="pa-list-item is-bad">
+                <div>
+                  <strong>Parameter Melebihi Batas: ${ui.escapeHtml(p.name)}</strong>
+                  <span>Perlu perbaikan teknis &amp; uji ulang sebelum verifikasi.</span>
+                </div>
+                <a class="btn btn--soft btn--sm" href="#/monitoring">Lihat</a>
+              </div>`).join('')}
+            ${sig.openFindings.length ? `
+              <div class="pa-list-item is-warn">
+                <div>
+                  <strong>${sig.openFindings.length} Temuan Lingkungan Masih Berstatus OPEN</strong>
+                  <span>Tutup temuan di Tracking Temuan agar tidak menjadi catatan auditor.</span>
+                </div>
+                <a class="btn btn--soft btn--sm" href="#/audit/tracking">Tutup</a>
+              </div>` : ''}
+            ${!sig.b3Sum.overdueCount && !sig.overParams.length && !sig.openFindings.length ? `
+              <div class="pa-list-item is-good">
+                <div><strong>Tidak ada penghambat kritis</strong><span>Seluruh parameter pemantauan, limbah B3, dan temuan terkendali.</span></div>
+              </div>` : ''}
+          </div>
+        </section>
+      </div>
+
+      <!-- REKOMENDASI PUSH KRITERIA + CONTOH PENERAPAN -->
+      <section class="panel" style="margin-top:16px">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">${ui.icon('sparkles')} Rekomendasi Push Kriteria Menuju Peringkat ${ui.escapeHtml(nextTarget.toUpperCase())}</div>
+            <div class="panel-sub">Berdasarkan analisis gap data asli fasilitas Anda, fokuskan perbaikan pada kriteria berikut beserta contoh penerapannya:</div>
+          </div>
+        </div>
+        <div class="pa-rec-grid">
+          ${pushTargets.map(r => {
+            const example = (r.criterion.practicalGuide && r.criterion.practicalGuide[0])
+              ? `${r.criterion.practicalGuide[0].title}: ${r.criterion.practicalGuide[0].text}`
+              : (r.criterion.tagline || 'Lengkapi dokumen bukti dan implementasi operasional sesuai standar.');
+            return `
+              <article class="pa-rec-card">
+                <div class="pa-rec-head">
+                  <span class="badge badge--amber">Push Prioritas · Skor ${r.score}%</span>
+                  <strong>${r.criterion.code} · ${ui.escapeHtml(r.criterion.name)}</strong>
+                </div>
+                <p class="pa-rec-why">Skor saat ini <strong>${r.score}%</strong> (masih ada ruang peningkatan <strong>+${100 - r.score}%</strong> untuk mendorong peringkat ke <strong>${ui.escapeHtml(nextTarget)}</strong>).</p>
+                <div class="pa-rec-example">
+                  <strong>${ui.icon('lightbulb')} Contoh Penerapan yang Disarankan:</strong>
+                  <p>${ui.escapeHtml(example)}</p>
+                </div>
+                <div class="pa-rec-foot">
+                  <a class="btn btn--primary btn--sm" href="#/criteria/${r.criterion.id}">Buka Kriteria &amp; Evidence ${ui.icon('arrow-right')}</a>
+                </div>
+              </article>`;
+          }).join('')}
+        </div>
+      </section>`;
   }
 
-  function generateActionPlan(state, days) {
-    const list = [];
+  /* ---------------- 2. TAB PERCA ---------------- */
+  function renderPercaTab() {
+    const daysLeft = daysDiff(todayDate, percaAuditDate);
+    const rows = P.percaCalc ? P.percaCalc.rows() : [];
+    const idx = P.percaCalc ? P.percaCalc.index() : 80;
+    const target = P.percaCalc ? P.percaCalc.TARGET : 90;
+    const evPerca = P.state && P.state.evidenceRecords
+      ? P.state.evidenceRecords().filter(r => r.program === 'PERCA') : [];
 
-    // Priority 1: Critical Blockers (Wajib 100% agar tidak jatuh ke Merah)
-    const overList = (monitoringSignals() || { over: [] }).over;
-    if (overList.length) {
-      list.push({
-        type: 'blocker',
-        tag: 'CRITICAL BLOCKER',
-        title: 'Parameter Melebihi Baku Mutu (Status Lingkungan Kerja)',
-        desc: `Terdapat ${overList.length} parameter melebihi baku mutu: ${overList.map(x => x.name).join(', ')}. Pelampauan baku mutu dapat dikenai sanksi (Permen LH 6/2026) dan menggugurkan ketaatan.`,
-        deadline: `${Math.min(7, Math.max(2, Math.round(days * 0.15)))} Hari`,
-        impact: 'Wajib 100% taat baku mutu',
-        actionRoute: '#/monitoring',
-        actionLabel: 'Tinjau Pemantauan'
-      });
-    }
-    if (state.b3Score < 95) {
-      list.push({
-        type: 'blocker',
-        tag: 'CRITICAL BLOCKER',
-        title: 'Pengelolaan Limbah B3 & Rekonsiliasi FESTRONIK',
-        desc: `Ketaatan saat ini ${state.b3Score}%. Masih terdapat gap manifest pihak ketiga dan batas simpan TPS B3. Wajib diselesaikan agar tidak langsung menggugurkan peringkat (risiko jatuh ke Merah).`,
-        deadline: `${Math.min(14, Math.max(3, Math.round(days * 0.3)))} Hari`,
-        impact: '+12.5% Ketaatan (Kunci Biru/Hijau)',
-        actionRoute: '#/proper/kriteria',
-        actionLabel: 'Input Penerapan B3'
-      });
-    }
+    const grade = idx >= 90 ? 'Utama (Memenuhi Target ≥ 90%)' : idx >= 80 ? 'Madya (Mendekati Target)' : 'Perlu Percepatan';
+    const color = idx >= 90 ? '#087B50' : idx >= 80 ? '#2563EB' : '#D9534F';
+    const strong = rows.filter(r => r.score >= target);
+    const weak = rows.filter(r => r.score < target).sort((a, b) => a.score - b.score);
 
-    if (state.waterScore < 90) {
-      list.push({
-        type: 'blocker',
-        tag: 'CRITICAL BLOCKER',
-        title: 'Baku Mutu Outlet Air Limbah (Oil Catcher)',
-        desc: `Capaian saat ini ${state.waterScore}%. Pastikan seluruh sertifikat hasil uji lab KAN 12 bulan terakhir lengkap dan debit harian tercatat di SIMPEL.`,
-        deadline: `${Math.min(10, Math.max(3, Math.round(days * 0.25)))} Hari`,
-        impact: '+8.0% Ketaatan Mutlak',
-        actionRoute: '#/monitoring',
-        actionLabel: 'Update Uji Air Limbah'
-      });
-    }
+    return `
+      <div class="pa-date-bar">
+        <div class="pa-date-copy">
+          <strong>${ui.icon('calendar-days')} Jadwal Evaluasi / Verifikasi PERCA</strong>
+          <span>Hitung kesiapan 5 aspek penilaian lingkungan internal Pertamina menuju tanggal verifikasi.</span>
+        </div>
+        <div class="pa-date-inputs">
+          <label class="mon-filter-item">Hari Ini: <input type="date" id="paTodayDate" value="${todayDate}"></label>
+          <label class="mon-filter-item">Tanggal Verifikasi: <input type="date" id="paPercaAudit" value="${percaAuditDate}"></label>
+          <span class="pa-days-pill">${daysLeft >= 0 ? `Sisa ${daysLeft} hari` : `Lewat ${Math.abs(daysLeft)} hari`}</span>
+        </div>
+      </div>
 
-    // Priority 2: Quick Wins Menuju HIJAU
-    if (state.isoScore < 100 || state.openFindings > 0) {
-      list.push({
-        type: 'quickwin',
-        tag: 'QUICK WIN MENUJU HIJAU',
-        title: 'Closing Temuan Audit Lingkungan Internal (SML ISO 14001)',
-        desc: `Terdapat ${state.openFindings} temuan berstatus OPEN. Menutup temuan ini akan langsung menyempurnakan skor SML ISO 14001 ke 100% dan mengamankan status kandidat Hijau.`,
-        deadline: `${Math.min(7, Math.max(2, Math.round(days * 0.15)))} Hari`,
-        impact: '+5.5 Poin Evaluasi SML',
-        actionRoute: '#/audit/tracking',
-        actionLabel: 'Tutup Temuan di Tracking'
-      });
-    }
+      <section class="pa-hero">
+        <div class="pa-hero-left">
+          <span class="pa-eyebrow">PROYEKSI AI PREDICTIVE AUDIT · PERCA PERTAMINA</span>
+          <h2>Indeks Kesiapan PERCA: <span style="color:${color}">${idx}%</span> (${grade})</h2>
+          <p>${weak.length
+            ? `Masih terdapat ${weak.length} aspek PERCA di bawah target internal ${target}% yang perlu didorong sebelum verifikasi.`
+            : `Seluruh 5 aspek PERCA telah memenuhi target internal ${target}%. Pertahankan konsistensi evidence.`}</p>
+          <div class="pa-meta-chips">
+            <span class="badge badge--green">Aspek ≥ Target: ${strong.length}/${rows.length}</span>
+            <span class="badge badge--blue">Evidence PERCA: ${evPerca.length} rekaman</span>
+          </div>
+        </div>
+        <div class="pa-rank-orb pa-orb--${idx >= 90 ? 'hijau' : idx >= 80 ? 'biru' : 'merah'}">
+          <span>INDEKS</span>
+          <strong>${idx}%</strong>
+          <small>Target ${target}%</small>
+        </div>
+      </section>
 
-    if (state.airScore < 85) {
-      list.push({
-        type: 'quickwin',
-        tag: 'QUICK WIN MENUJU HIJAU',
-        title: 'Uji Emisi Cerobong Genset & Kalibrasi Sampling Port',
-        desc: `Capaian saat ini ${state.airScore}%. Upload bukti uji emisi berkala sesuai Persetujuan Teknis emisi dan dokumentasi sampling port bersertifikat.`,
-        deadline: `${Math.min(14, Math.max(5, Math.round(days * 0.35)))} Hari`,
-        impact: '+6.0 Poin Ketaatan Udara',
-        actionRoute: '#/proper/kriteria',
-        actionLabel: 'Input Bukti Emisi'
-      });
-    }
-
-    // Priority 3: Sprint Menuju EMAS
-    if (days >= 25 && state.beyondScore < 85) {
-      list.push({
-        type: 'goldpush',
-        tag: 'SPRINT MENUJU EMAS',
-        title: 'Kuantifikasi SROI Inovasi Sosial & Dokumen Ekoinovasi',
-        desc: `Untuk meraih Emas, sisa waktu ${days} hari cukup untuk memfinalisasi laporan SROI (target rasio minimal 1:2.5) dan Dokumen Deskripsi Ekoinovasi (DDE) terverifikasi.`,
-        deadline: `${Math.round(days * 0.7)} Hari`,
-        impact: '+18 Poin Beyond Compliance (Peluang Emas)',
-        actionRoute: '#/proper/kriteria',
-        actionLabel: 'Detail Inovasi Sosial'
-      });
-    }
-
-    return list;
+      <section class="panel" style="margin-top:16px">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">${ui.icon('sparkles')} Aspek PERCA yang Perlu Didorong &amp; Contoh Penerapan</div>
+            <div class="panel-sub">Urutan aspek dengan skor terendah hingga tertinggi berdasarkan data aktual PERCA:</div>
+          </div>
+        </div>
+        <div class="pa-rec-grid">
+          ${(weak.length ? weak : rows).map(r => {
+            const ex = (r.aspect.examples && r.aspect.examples[0])
+              ? `${r.aspect.examples[0].title}: ${r.aspect.examples[0].text}`
+              : r.aspect.tagline;
+            return `
+              <article class="pa-rec-card">
+                <div class="pa-rec-head">
+                  <span class="badge ${r.score >= target ? 'badge--green' : 'badge--amber'}">Skor ${r.score}% (Target ${target}%)</span>
+                  <strong>${r.aspect.code} · ${ui.escapeHtml(r.aspect.name)}</strong>
+                </div>
+                <p class="pa-rec-why">${r.score < target ? `Kekurangan <strong>${target - r.score} poin</strong> dari target internal.` : 'Sudah mencapai target internal — pertahankan bukti berkala.'}</p>
+                <div class="pa-rec-example">
+                  <strong>${ui.icon('lightbulb')} Contoh Penerapan:</strong>
+                  <p>${ui.escapeHtml(ex)}</p>
+                </div>
+                <div class="pa-rec-foot">
+                  <a class="btn btn--primary btn--sm" href="#/perca/${r.aspect.id}">Buka Aspek &amp; Evidence ${ui.icon('arrow-right')}</a>
+                </div>
+              </article>`;
+          }).join('')}
+        </div>
+      </section>`;
   }
 
-  // ==============================================================
-  // 2. VIEW RENDER & MOUNT
-  // ==============================================================
+  /* ---------------- 3. TAB ISO 14001 (TANPA AUDIT WAJIB PEMERINTAH) ---------------- */
+  function renderIsoTab() {
+    const rows = P.iso14001Calc ? P.iso14001Calc.rows() : [];
+    const idx = P.iso14001Calc ? P.iso14001Calc.index() : 92;
+    const target = P.iso14001Calc ? P.iso14001Calc.TARGET : 90;
+    const sig = liveSignals();
+    const evIso = P.state && P.state.evidenceRecords
+      ? P.state.evidenceRecords().filter(r => r.program === 'ISO14001') : [];
+
+    const weakClauses = rows.filter(r => {
+      const evCnt = P.state && P.state.evidenceForCriterion ? P.state.evidenceForCriterion('ISO14001', r.clause.id).length : 0;
+      return r.score < 95 || evCnt === 0;
+    }).sort((a, b) => a.score - b.score);
+
+    const readyLabel = idx >= 92 && sig.openFindings.length === 0 ? 'Siap Mengajukan Audit Sertifikasi' : 'Perlu Penguatan Sebelum Pengajuan Audit';
+    const color = idx >= 92 && sig.openFindings.length === 0 ? '#087B50' : '#E39B2D';
+
+    return `
+      <div class="pa-date-bar" style="background:#FAFDFB">
+        <div class="pa-date-copy">
+          <strong>${ui.icon('shield-check')} Asesmen Kesiapan Pengajuan Audit ISO 14001:2015 (Sukarela / Non-Wajib Pemerintah)</strong>
+          <span>ISO 14001 tidak memiliki jadwal audit wajib pemerintah. Analisis ini menilai kesiapan fasilitas Anda apabila berencana mengajukan audit sertifikasi atau surveillance berdasarkan evidence &amp; penerapan SML saat ini.</span>
+        </div>
+      </div>
+
+      <section class="pa-hero">
+        <div class="pa-hero-left">
+          <span class="pa-eyebrow">ASESMEN KESIAPAN SERTIFIKASI · ISO 14001:2015</span>
+          <h2>Kesiapan SML Saat Ini: <span style="color:${color}">${idx}%</span> — ${readyLabel}</h2>
+          <p>Berdasarkan 7 klausul (K-4 s.d. K-10), ${evIso.length} rekaman bukti di Evidence Center ISO 14001, dan ${sig.openFindings.length} temuan audit berstatus OPEN, terdapat <strong>${weakClauses.length} klausul</strong> yang disarankan untuk dimaksimalkan terlebih dahulu sebelum mengajukan audit eksternal.</p>
+          <div class="pa-meta-chips">
+            <span class="badge badge--green">Rata-rata Klausul: ${idx}%</span>
+            <span class="badge badge--blue">Evidence ISO 14001: ${evIso.length} rekaman</span>
+            <span class="badge ${sig.openFindings.length ? 'badge--amber' : 'badge--green'}">Temuan OPEN: ${sig.openFindings.length}</span>
+          </div>
+        </div>
+        <div class="pa-rank-orb pa-orb--${idx >= 92 && sig.openFindings.length === 0 ? 'hijau' : 'emas'}">
+          <span>ISO 14001</span>
+          <strong>${idx}%</strong>
+          <small>Klausul 4–10</small>
+        </div>
+      </section>
+
+      <section class="panel" style="margin-top:16px">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">${ui.icon('sparkles')} Klausul ISO 14001 yang Perlu Dimaksimalkan &amp; Contoh Penerapannya</div>
+            <div class="panel-sub">Lengkapi bukti penerapan pada klausul berikut sebelum menjadwalkan audit lembaga sertifikasi:</div>
+          </div>
+        </div>
+        <div class="pa-rec-grid">
+          ${(weakClauses.length ? weakClauses : rows).slice(0, 4).map(r => {
+            const evCnt = P.state && P.state.evidenceForCriterion ? P.state.evidenceForCriterion('ISO14001', r.clause.id).length : 0;
+            const ex = (r.clause.examples && r.clause.examples[0])
+              ? `${r.clause.examples[0].title}: ${r.clause.examples[0].text}`
+              : r.clause.tagline;
+            return `
+              <article class="pa-rec-card">
+                <div class="pa-rec-head">
+                  <span class="badge ${evCnt === 0 ? 'badge--amber' : 'badge--green'}">Skor ${r.score}% · ${evCnt} Evidence</span>
+                  <strong>${r.clause.code} · ${ui.escapeHtml(r.clause.name)}</strong>
+                </div>
+                <p class="pa-rec-why">${evCnt === 0
+                  ? 'Belum ada rekaman bukti penerapan di Evidence Center untuk klausul ini.'
+                  : `Skor ${r.score}% — tambahkan bukti implementasi agar siap diverifikasi auditor eksternal.`}</p>
+                <div class="pa-rec-example">
+                  <strong>${ui.icon('lightbulb')} Contoh Penerapan yang Disarankan:</strong>
+                  <p>${ui.escapeHtml(ex)}</p>
+                </div>
+                <div class="pa-rec-foot">
+                  <a class="btn btn--primary btn--sm" href="#/iso14001/${r.clause.id}">Buka Klausul &amp; Evidence ${ui.icon('arrow-right')}</a>
+                </div>
+              </article>`;
+          }).join('')}
+        </div>
+      </section>`;
+  }
+
+  /* ---------------- RENDER UTAMA ---------------- */
   function render(ctx) {
-    const pred = calculatePrediction(simState);
-
     return `
-      <div>
-        <!-- Hero Banner: Projected Rating & Countdown -->
-        <div class="pred-hero">
-          <div class="pred-hero-content">
-            <div class="pred-hero-left">
-              <div class="ai-badge ai-badge--sparkle" style="background:rgba(255,255,255,0.2);color:#ffffff;border-color:rgba(255,255,255,0.3)">
-                ${ui.icon('sparkles')} Algoritma Prediksi PROPER &amp; PERCA v2.4
-              </div>
-              <h2>Proyeksi Prediksi: Peringkat ${pred.rank.toUpperCase()}</h2>
-              <p>
-                Berdasarkan evaluasi terhadap 11 kriteria ketaatan, 7 kelompok beyond compliance, dan sisa waktu 
-                <strong>${simState.daysRemaining} hari</strong> menuju verifikasi resmi KLHK, fasilitas Anda diproyeksikan meraih <strong>Peringkat ${pred.rank}</strong> 
-                dengan tingkat kepastian model <strong>${pred.confidence}%</strong>.
-              </p>
-            </div>
-
-            <div class="pred-hero-rank-badge">
-              <div class="pred-rank-label">Prediksi Saat Ini</div>
-              <div class="pred-rank-value" style="color:${pred.rank === 'Emas' ? '#FFDF00' : pred.rank === 'Hijau' ? '#A7F3D0' : pred.rank === 'Biru' ? '#93C5FD' : '#FECDD3'}">
-                ${pred.rank}
-              </div>
-              <div class="pred-rank-prob">
-                ${pred.rank === 'Emas' ? pred.probEmas : pred.rank === 'Hijau' ? pred.probHijau : pred.rank === 'Biru' ? pred.probBiru : pred.probMerah}% Peluang
-              </div>
-            </div>
-          </div>
+      <div class="pa-wrap">
+        <div class="pa-reg-tabs" role="tablist">
+          <button class="pa-reg-tab${activeTab === 'proper' ? ' active' : ''}" type="button" data-pa-tab="proper">
+            ${ui.icon('award')} PROPER
+          </button>
+          <button class="pa-reg-tab${activeTab === 'perca' ? ' active' : ''}" type="button" data-pa-tab="perca">
+            ${ui.icon('scale')} PERCA
+          </button>
+          <button class="pa-reg-tab${activeTab === 'iso14001' ? ' active' : ''}" type="button" data-pa-tab="iso14001">
+            ${ui.icon('shield-check')} ISO 14001
+          </button>
         </div>
 
-        <!-- Main Simulation & Probability Grid -->
-        <div class="pred-grid">
-          <!-- Left: What-If Simulation Sliders -->
-          <div class="pred-card">
-            <div class="pred-card-header">
-              <div class="pred-card-title">
-                ${ui.icon('sliders')} What-If Simulation (Simulasi Variabel Regulasi)
-              </div>
-              <button class="btn btn--ghost btn--sm" id="btnResetSim" style="font-size:11px">
-                ${ui.icon('rotate-ccw')} Reset Nilai Asli
-              </button>
-            </div>
-
-            <p style="margin:0 0 16px;font-size:12px;color:var(--slate);line-height:1.5">
-              Geser slider regulasi dan sisa hari di bawah untuk melihat bagaimana perubahan progres di lapangan secara langsung memengaruhi prediksi peringkat:
-            </p>
-
-            <div class="sim-controls">
-              <!-- Days Slider -->
-              <div class="sim-control-group">
-                <div class="sim-control-top">
-                  <span class="sim-control-label">⏳ Sisa Waktu Menuju Audit KLHK</span>
-                  <span class="sim-control-val" id="valDays">${simState.daysRemaining} Hari</span>
-                </div>
-                <input type="range" class="sim-slider" id="sliderDays" min="7" max="90" step="1" value="${simState.daysRemaining}">
-              </div>
-
-              <!-- Limbah B3 Slider -->
-              <div class="sim-control-group">
-                <div class="sim-control-top">
-                  <span class="sim-control-label">${ui.icon('package')} Ketaatan Pengelolaan Limbah B3 (FESTRONIK)</span>
-                  <span class="sim-control-val" id="valB3">${simState.b3Score}%</span>
-                </div>
-                <input type="range" class="sim-slider" id="sliderB3" min="50" max="100" step="1" value="${simState.b3Score}">
-              </div>
-
-              <!-- Air Limbah Slider -->
-              <div class="sim-control-group">
-                <div class="sim-control-top">
-                  <span class="sim-control-label">${ui.icon('droplets')} Pengendalian Air Limbah (Oil Catcher)</span>
-                  <span class="sim-control-val" id="valWater">${simState.waterScore}%</span>
-                </div>
-                <input type="range" class="sim-slider" id="sliderWater" min="50" max="100" step="1" value="${simState.waterScore}">
-              </div>
-
-              <!-- Emisi Udara Slider -->
-              <div class="sim-control-group">
-                <div class="sim-control-top">
-                  <span class="sim-control-label">${ui.icon('wind')} Pengendalian Emisi Udara (Genset/Pompa PMK)</span>
-                  <span class="sim-control-val" id="valAir">${simState.airScore}%</span>
-                </div>
-                <input type="range" class="sim-slider" id="sliderAir" min="40" max="100" step="1" value="${simState.airScore}">
-              </div>
-
-              <!-- Beyond Compliance Slider -->
-              <div class="sim-control-group">
-                <div class="sim-control-top">
-                  <span class="sim-control-label">${ui.icon('sparkles')} Beyond Compliance (LCA, SROI &amp; Ekoinovasi)</span>
-                  <span class="sim-control-val" id="valBeyond">${simState.beyondScore}%</span>
-                </div>
-                <input type="range" class="sim-slider" id="sliderBeyond" min="40" max="100" step="1" value="${simState.beyondScore}">
-              </div>
-
-              <!-- Temuan Open Slider -->
-              <div class="sim-control-group">
-                <div class="sim-control-top">
-                  <span class="sim-control-label">${ui.icon('list-checks')} Temuan Lingkungan yang Masih OPEN</span>
-                  <span class="sim-control-val" id="valFindings">${simState.openFindings} Temuan</span>
-                </div>
-                <input type="range" class="sim-slider" id="sliderFindings" min="0" max="8" step="1" value="${simState.openFindings}">
-              </div>
-            </div>
-          </div>
-
-          <!-- Right: Probability Distribution & Live Analytics -->
-          <div class="pred-card">
-            <div class="pred-card-header">
-              <div class="pred-card-title">
-                ${ui.icon('pie-chart')} Distribusi Probabilitas Peringkat
-              </div>
-              <span class="ai-badge ai-badge--sparkle">Monte Carlo Simulation</span>
-            </div>
-
-            <p style="margin:0 0 16px;font-size:12px;color:var(--slate);line-height:1.5">
-              Peluang pencapaian tiap peringkat dengan kombinasi variabel regulasi saat ini:
-            </p>
-
-            <div class="pred-prob-bars" id="predProbBars">
-              ${renderProbBars(pred)}
-            </div>
-
-            <div style="margin-top:20px;padding:14px;background:#F1F8F4;border-radius:12px;border:1px solid #CDE6D8">
-              <div style="font-size:12px;font-weight:700;color:var(--forest);margin-bottom:4px;display:flex;align-items:center;gap:6px">
-                ${ui.icon('activity')} Proyeksi Skor pada Hari-H:
-              </div>
-              <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--dark);margin-top:8px">
-                <span>Proyeksi Ketaatan (Compliance):</span>
-                <strong id="liveProjComp">${pred.projectedComp}% (Target &ge; 95%)</strong>
-              </div>
-              <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--dark);margin-top:6px">
-                <span>Proyeksi Beyond Compliance:</span>
-                <strong id="liveProjBeyond">${pred.projectedBeyond}% (Target &ge; 70%)</strong>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Actionable AI Gap Analysis: "Apa yang Bisa Dikejar" -->
-        <div class="pred-card" style="margin-bottom:22px">
-          <div class="pred-card-header">
-            <div class="pred-card-title">
-              ${ui.icon('target')} Rekomendasi AI: Apa yang Bisa Dikejar? (Prioritas Sprint)
-            </div>
-            <span style="font-size:11.5px;color:var(--slate)">Disortir berdasarkan Dampak Poin vs Sisa Hari</span>
-          </div>
-
-          <div class="gap-analysis-list" id="gapAnalysisList">
-            ${pred.actionPlan.map(item => renderGapItem(item)).join('')}
-          </div>
-        </div>
-
-        <!-- Timeline Roadmap 3 Fase -->
-        <div class="pred-card">
-          <div class="pred-card-header">
-            <div class="pred-card-title">
-              ${ui.icon('calendar')} Roadmap Sprint Menuju Verifikasi Audit (Sisa ${simState.daysRemaining} Hari)
-            </div>
-          </div>
-
-          <div class="pred-roadmap">
-            <div class="roadmap-phase">
-              <div class="roadmap-phase-title">Fase 1 (Hari 1 – 15)</div>
-              <h4>Closing Blocker Ketaatan</h4>
-              <ul>
-                <li>Selesaikan rekonsiliasi manifest FESTRONIK limbah B3 triwulan.</li>
-                <li>Uji laboratorium air limbah outlet oil catcher terakreditasi KAN.</li>
-                <li>Upload pelaporan RKL-RPL semesteran ke SIMPEL KLHK.</li>
-              </ul>
-            </div>
-
-            <div class="roadmap-phase">
-              <div class="roadmap-phase-title">Fase 2 (Hari 16 – 30)</div>
-              <h4>Pra-Audit Internal &amp; ISO 14001</h4>
-              <ul>
-                <li>Tutup seluruh temuan audit internal berstatus OPEN.</li>
-                <li>Lakukan uji emisi cerobong genset darurat dan pompa PMK.</li>
-                <li>Simulasi checklist 5 pilar PERCA holding Pertamina.</li>
-              </ul>
-            </div>
-
-            <div class="roadmap-phase">
-              <div class="roadmap-phase-title">Fase 3 (Hari 31 – ${simState.daysRemaining})</div>
-              <h4>Finalisasi Dokumen Beyond &amp; Emas</h4>
-              <ul>
-                <li>Submit Dokumen Ringkasan Kinerja Pengelolaan Lingkungan (DRKPL).</li>
-                <li>Finalisasi laporan SROI dan Dokumen Deskripsi Ekoinovasi (DDE).</li>
-                <li>Simulasi wawancara Green Leadership Terminal Manager.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
+        ${activeTab === 'proper' ? renderProperTab(ctx) : activeTab === 'perca' ? renderPercaTab(ctx) : renderIsoTab(ctx)}
+      </div>`;
   }
 
-  function renderProbBars(pred) {
-    return `
-      <!-- Emas -->
-      <div class="pred-prob-item">
-        <div class="pred-prob-info">
-          <span style="color:#B58B12;display:flex;align-items:center;gap:4px">
-            <span style="width:8px;height:8px;border-radius:50%;background:#D4A72C"></span> Peringkat EMAS
-          </span>
-          <span id="probValEmas">${pred.probEmas}%</span>
-        </div>
-        <div class="pred-prob-track">
-          <div class="pred-prob-fill" id="probFillEmas" style="width:${pred.probEmas}%;background:linear-gradient(to right, #D4A72C, #F3C64F)"></div>
-        </div>
-      </div>
-
-      <!-- Hijau -->
-      <div class="pred-prob-item">
-        <div class="pred-prob-info">
-          <span style="color:#0E7C4F;display:flex;align-items:center;gap:4px">
-            <span style="width:8px;height:8px;border-radius:50%;background:#159B63"></span> Peringkat HIJAU (Target Utama)
-          </span>
-          <span id="probValHijau">${pred.probHijau}%</span>
-        </div>
-        <div class="pred-prob-track">
-          <div class="pred-prob-fill" id="probFillHijau" style="width:${pred.probHijau}%;background:linear-gradient(to right, #087B50, #159B63)"></div>
-        </div>
-      </div>
-
-      <!-- Biru -->
-      <div class="pred-prob-item">
-        <div class="pred-prob-info">
-          <span style="color:#2563EB;display:flex;align-items:center;gap:4px">
-            <span style="width:8px;height:8px;border-radius:50%;background:#3B82C4"></span> Peringkat BIRU (Standar Taat)
-          </span>
-          <span id="probValBiru">${pred.probBiru}%</span>
-        </div>
-        <div class="pred-prob-track">
-          <div class="pred-prob-fill" id="probFillBiru" style="width:${pred.probBiru}%;background:linear-gradient(to right, #2563EB, #60A5FA)"></div>
-        </div>
-      </div>
-
-      <!-- Merah -->
-      <div class="pred-prob-item">
-        <div class="pred-prob-info">
-          <span style="color:#E11D48;display:flex;align-items:center;gap:4px">
-            <span style="width:8px;height:8px;border-radius:50%;background:#E11D48"></span> Peringkat MERAH (Tidak Taat / Pelanggaran)
-          </span>
-          <span id="probValMerah">${pred.probMerah}%</span>
-        </div>
-        <div class="pred-prob-track">
-          <div class="pred-prob-fill" id="probFillMerah" style="width:${pred.probMerah}%;background:linear-gradient(to right, #E11D48, #F87171)"></div>
-        </div>
-      </div>
-    `;
-  }
-
-  function renderGapItem(item) {
-    const badgeClass = item.type === 'blocker' ? 'ai-badge--red' : item.type === 'quickwin' ? 'ai-badge--green' : 'ai-badge--gold';
-
-    return `
-      <div class="gap-item gap-item--${item.type}">
-        <div class="gap-top">
-          <span class="gap-title">${ui.escapeHtml(item.title)}</span>
-          <span class="ai-badge ${badgeClass}">${item.tag}</span>
-        </div>
-        <p class="gap-desc">${ui.escapeHtml(item.desc)}</p>
-        <div class="gap-footer">
-          <span>${ui.icon('calendar-clock')} Target Selesai: <strong>${item.deadline}</strong> • Dampak: <strong>${item.impact}</strong></span>
-          <a class="gap-action-btn" href="${item.actionRoute}">
-            ${item.actionLabel} ${ui.icon('arrow-right')}
-          </a>
-        </div>
-      </div>
-    `;
-  }
-
-  function updateLiveSim(root) {
-    const pred = calculatePrediction(simState);
-
-    // Update labels
-    const heroRank = root.querySelector('.pred-hero-left h2');
-    const heroBadgeVal = root.querySelector('.pred-rank-value');
-    const heroBadgeProb = root.querySelector('.pred-rank-prob');
-    if (heroRank) heroRank.innerHTML = `Proyeksi Prediksi: Peringkat ${pred.rank.toUpperCase()}`;
-    if (heroBadgeVal) {
-      heroBadgeVal.textContent = pred.rank;
-      heroBadgeVal.style.color = pred.rank === 'Emas' ? '#FFDF00' : pred.rank === 'Hijau' ? '#A7F3D0' : pred.rank === 'Biru' ? '#93C5FD' : '#FECDD3';
-    }
-    if (heroBadgeProb) {
-      const p = pred.rank === 'Emas' ? pred.probEmas : pred.rank === 'Hijau' ? pred.probHijau : pred.rank === 'Biru' ? pred.probBiru : pred.probMerah;
-      heroBadgeProb.textContent = `${p}% Peluang`;
-    }
-
-    // Update Prob Bars
-    const fEmas = root.querySelector('#probFillEmas');
-    const vEmas = root.querySelector('#probValEmas');
-    const fHijau = root.querySelector('#probFillHijau');
-    const vHijau = root.querySelector('#probValHijau');
-    const fBiru = root.querySelector('#probFillBiru');
-    const vBiru = root.querySelector('#probValBiru');
-    const fMerah = root.querySelector('#probFillMerah');
-    const vMerah = root.querySelector('#probValMerah');
-
-    if (fEmas) fEmas.style.width = `${pred.probEmas}%`;
-    if (vEmas) vEmas.textContent = `${pred.probEmas}%`;
-    if (fHijau) fHijau.style.width = `${pred.probHijau}%`;
-    if (vHijau) vHijau.textContent = `${pred.probHijau}%`;
-    if (fBiru) fBiru.style.width = `${pred.probBiru}%`;
-    if (vBiru) vBiru.textContent = `${pred.probBiru}%`;
-    if (fMerah) fMerah.style.width = `${pred.probMerah}%`;
-    if (vMerah) vMerah.textContent = `${pred.probMerah}%`;
-
-    // Update live projected scores
-    const projComp = root.querySelector('#liveProjComp');
-    const projBeyond = root.querySelector('#liveProjBeyond');
-    if (projComp) projComp.textContent = `${pred.projectedComp}% (Target ≥ 95%)`;
-    if (projBeyond) projBeyond.textContent = `${pred.projectedBeyond}% (Target ≥ 70%)`;
-
-    // Update Action Plan
-    const gapList = root.querySelector('#gapAnalysisList');
-    if (gapList) {
-      gapList.innerHTML = pred.actionPlan.map(item => renderGapItem(item)).join('');
-      ui.refreshIcons();
-    }
-  }
-
-  function mount(root, ctx) {
-    // Bind Sliders
-    const sDays = root.querySelector('#sliderDays');
-    const vDays = root.querySelector('#valDays');
-    if (sDays) {
-      sDays.addEventListener('input', () => {
-        simState.daysRemaining = Number(sDays.value);
-        if (vDays) vDays.textContent = `${simState.daysRemaining} Hari`;
-        updateLiveSim(root);
+  function mount(root) {
+    root.querySelectorAll('[data-pa-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.getAttribute('data-pa-tab');
+        P.nav.renderView();
       });
-    }
+    });
 
-    const sB3 = root.querySelector('#sliderB3');
-    const vB3 = root.querySelector('#valB3');
-    if (sB3) {
-      sB3.addEventListener('input', () => {
-        simState.b3Score = Number(sB3.value);
-        if (vB3) vB3.textContent = `${simState.b3Score}%`;
-        updateLiveSim(root);
-      });
-    }
-
-    const sWater = root.querySelector('#sliderWater');
-    const vWater = root.querySelector('#valWater');
-    if (sWater) {
-      sWater.addEventListener('input', () => {
-        simState.waterScore = Number(sWater.value);
-        if (vWater) vWater.textContent = `${simState.waterScore}%`;
-        updateLiveSim(root);
-      });
-    }
-
-    const sAir = root.querySelector('#sliderAir');
-    const vAir = root.querySelector('#valAir');
-    if (sAir) {
-      sAir.addEventListener('input', () => {
-        simState.airScore = Number(sAir.value);
-        if (vAir) vAir.textContent = `${simState.airScore}%`;
-        updateLiveSim(root);
-      });
-    }
-
-    const sBeyond = root.querySelector('#sliderBeyond');
-    const vBeyond = root.querySelector('#valBeyond');
-    if (sBeyond) {
-      sBeyond.addEventListener('input', () => {
-        simState.beyondScore = Number(sBeyond.value);
-        if (vBeyond) vBeyond.textContent = `${simState.beyondScore}%`;
-        updateLiveSim(root);
-      });
-    }
-
-    const sFindings = root.querySelector('#sliderFindings');
-    const vFindings = root.querySelector('#valFindings');
-    if (sFindings) {
-      sFindings.addEventListener('input', () => {
-        simState.openFindings = Number(sFindings.value);
-        if (vFindings) vFindings.textContent = `${simState.openFindings} Temuan`;
-        updateLiveSim(root);
-      });
-    }
-
-    // Reset button
-    const btnReset = root.querySelector('#btnResetSim');
-    if (btnReset) {
-      btnReset.addEventListener('click', () => {
-        simState = Object.assign({}, defaultBase);
-        if (sDays) sDays.value = simState.daysRemaining;
-        if (vDays) vDays.textContent = `${simState.daysRemaining} Hari`;
-        if (sB3) sB3.value = simState.b3Score;
-        if (vB3) vB3.textContent = `${simState.b3Score}%`;
-        if (sWater) sWater.value = simState.waterScore;
-        if (vWater) vWater.textContent = `${simState.waterScore}%`;
-        if (sAir) sAir.value = simState.airScore;
-        if (vAir) vAir.textContent = `${simState.airScore}%`;
-        if (sBeyond) sBeyond.value = simState.beyondScore;
-        if (vBeyond) vBeyond.textContent = `${simState.beyondScore}%`;
-        if (sFindings) sFindings.value = simState.openFindings;
-        if (vFindings) vFindings.textContent = `${simState.openFindings} Temuan`;
-        updateLiveSim(root);
-        ui.toast('Nilai simulasi dikembalikan ke kondisi realtime.', 'info');
-      });
-    }
+    const tEl = root.querySelector('#paTodayDate');
+    if (tEl) tEl.addEventListener('change', () => { todayDate = tEl.value; P.nav.renderView(); });
+    const pEl = root.querySelector('#paProperAudit');
+    if (pEl) pEl.addEventListener('change', () => { properAuditDate = pEl.value; P.nav.renderView(); });
+    const pcEl = root.querySelector('#paPercaAudit');
+    if (pcEl) pcEl.addEventListener('change', () => { percaAuditDate = pcEl.value; P.nav.renderView(); });
   }
 
   P.views = P.views || {};
   P.views.predictive = { render, mount };
-  P.predictive = {
-    calculate: calculatePrediction,
-    getState: () => simState
-  };
 })(window);
