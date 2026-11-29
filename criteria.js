@@ -30,6 +30,8 @@
     const status = rd.criterionStatus(criterion, scope);
     const stats = rd.indicatorStats(criterion, scope);
     const userImpls = P.state ? P.state.implementationsFor(criterion.id) : [];
+    const evRecs = P.evidenceCenter ? P.evidenceCenter.recordsFor('PROPER', criterion.id) : [];
+    const lastDate = P.evidenceCenter ? P.evidenceCenter.latestExecutionDate('PROPER', criterion.id) : null;
 
     return `
       <!-- BREADCRUMB -->
@@ -54,12 +56,13 @@
               ${ui.metaChip('map-pin', data.facilityName(scope.facility))}
               ${ui.metaChip('calendar-days', 'Periode ' + scope.period)}
               ${ui.metaChip('user', 'PIC: ' + criterion.pic)}
+              ${ui.metaChip('clock', lastDate ? 'Terakhir Dilakukan: ' + ui.formatDate(lastDate) : 'Belum ada penerapan yang tercatat.')}
             </div>
           </div>
           <div class="hero-actions">
             ${ui.badge(status.label, status.tone, true)}
             <button class="btn btn--primary" id="btnInputPenerapanDetail" type="button">
-              ${ui.icon('plus-circle')} Input Penerapan di Aspek Ini
+              ${ui.icon('plus')} Tambah Bentuk Penerapan
             </button>
             <a class="btn btn--ghost" href="#/proper/kriteria">${ui.icon('arrow-left')} Kembali</a>
           </div>
@@ -85,8 +88,8 @@
           </div>
           <div class="progress-targets">
             <div class="target-row"><span>Target Kepatuhan</span><strong>100%</strong></div>
-            <div class="target-row"><span>Penerapan Fasilitas</span><strong>${(criterion.companyPractice || []).length + userImpls.length} Program</strong></div>
-            <div class="target-row"><span>Evidence Terkait</span><strong>${(criterion.evidenceDocs || []).length} Dokumen · ${(criterion.evidencePhotos || []).length} Foto</strong></div>
+            <div class="target-row"><span>Penerapan Fasilitas</span><strong>${(criterion.companyPractice || []).length + userImpls.length + evRecs.length} Program</strong></div>
+            <div class="target-row"><span>Evidence Center</span><strong>${evRecs.length} Rekaman</strong></div>
           </div>
         </div>
       </section>
@@ -251,21 +254,29 @@
               </div>`).join('')}
           </div>
         </section>
-      </div>`;
+      </div>
+
+      ${P.evidenceCenter ? P.evidenceCenter.renderSection('PROPER', criterion.id) : ''}`;
   }
 
   function mount(root, ctx) {
     let id = ctx.id;
     if (id && id.includes('/')) id = id.split('/')[1];
 
-    // Tombol input penerapan langsung di kriteria ini
+    // Tombol tambah bentuk penerapan langsung di kriteria ini
     const btnInput = document.getElementById('btnInputPenerapanDetail');
     if (btnInput) {
       btnInput.addEventListener('click', () => {
-        if (P.views.proper && P.views.proper.openInputModal) {
+        if (P.evidenceCenter) {
+          P.evidenceCenter.openFormModal({ program: 'PROPER', criterionId: id });
+        } else if (P.views.proper && P.views.proper.openInputModal) {
           P.views.proper.openInputModal(id);
         }
       });
+    }
+
+    if (P.evidenceCenter) {
+      P.evidenceCenter.mountSection(root);
     }
 
     // Pratinjau dokumen / foto

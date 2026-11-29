@@ -15,7 +15,11 @@
       log: [],
       findings: seedFindings(),
       implementations: [],
-      measurements: []
+      measurements: [],
+      paramConfigs: {},
+      b3Records: null,
+      b3Types: null,
+      evidenceRecords: null
     };
   }
 
@@ -263,15 +267,175 @@
   /* ---------------- Pemantauan lingkungan ---------------- */
   function addMeasurement(item) {
     if (!Array.isArray(state.measurements)) state.measurements = [];
-    const m = Object.assign({ id: 'ms-' + Date.now().toString(36), by: P.data.profile.name }, item);
+    const m = Object.assign({
+      id: 'ms-' + Date.now().toString(36) + Math.floor(Math.random() * 999),
+      by: P.data.profile.name,
+      createdAt: new Date().toISOString()
+    }, item);
     state.measurements.unshift(m);
     addLog('memperbarui data pemantauan', item.paramName || item.paramId);
     emit('measurement');
     return m;
   }
 
+  function updateMeasurement(id, patch) {
+    if (!Array.isArray(state.measurements)) return null;
+    const idx = state.measurements.findIndex(x => x.id === id);
+    if (idx < 0) return null;
+    state.measurements[idx] = Object.assign({}, state.measurements[idx], patch, { updatedAt: new Date().toISOString() });
+    addLog('mengubah data pemantauan', state.measurements[idx].paramName || state.measurements[idx].paramId);
+    emit('measurement');
+    return state.measurements[idx];
+  }
+
+  function deleteMeasurement(id) {
+    if (!Array.isArray(state.measurements)) return false;
+    const idx = state.measurements.findIndex(x => x.id === id);
+    if (idx < 0) return false;
+    const removed = state.measurements.splice(idx, 1)[0];
+    addLog('menghapus data pemantauan', removed.paramName || removed.paramId);
+    emit('measurement');
+    return true;
+  }
+
   function measurements() {
     return Array.isArray(state.measurements) ? state.measurements : [];
+  }
+
+  function ensureMeasurementsSeed(seedList) {
+    if (!Array.isArray(state.measurements) || state.measurements.length === 0) {
+      state.measurements = seedList.map(x => Object.assign({}, x));
+      persist();
+    }
+  }
+
+  function getParamConfig(paramId) {
+    if (!state.paramConfigs || typeof state.paramConfigs !== 'object') state.paramConfigs = {};
+    return state.paramConfigs[paramId] || {};
+  }
+
+  function setParamConfig(paramId, cfg) {
+    if (!state.paramConfigs || typeof state.paramConfigs !== 'object') state.paramConfigs = {};
+    state.paramConfigs[paramId] = Object.assign({}, state.paramConfigs[paramId] || {}, cfg);
+    addLog('memperbarui konfigurasi standar', paramId);
+    emit('measurement');
+    return state.paramConfigs[paramId];
+  }
+
+  /* ---------------- Pengelolaan Limbah B3 ---------------- */
+  function ensureB3Seed(defaultTypes, defaultRecords) {
+    if (!Array.isArray(state.b3Types)) {
+      state.b3Types = defaultTypes.map(x => Object.assign({}, x));
+      persist();
+    }
+    if (!Array.isArray(state.b3Records)) {
+      state.b3Records = defaultRecords.map(x => Object.assign({}, x));
+      persist();
+    }
+  }
+
+  function b3Types() {
+    return Array.isArray(state.b3Types) ? state.b3Types : [];
+  }
+
+  function saveB3Type(item) {
+    if (!Array.isArray(state.b3Types)) state.b3Types = [];
+    const idx = item.id ? state.b3Types.findIndex(x => x.id === item.id) : -1;
+    if (idx >= 0) {
+      state.b3Types[idx] = Object.assign({}, state.b3Types[idx], item);
+    } else {
+      state.b3Types.push(Object.assign({ id: 'b3t-' + Date.now().toString(36) }, item));
+    }
+    addLog('memperbarui konfigurasi jenis limbah B3', item.name || item.code);
+    emit('b3');
+  }
+
+  function b3Records() {
+    return Array.isArray(state.b3Records) ? state.b3Records : [];
+  }
+
+  function addB3Record(rec) {
+    if (!Array.isArray(state.b3Records)) state.b3Records = [];
+    const item = Object.assign({
+      id: 'b3-' + Date.now().toString(36) + Math.floor(Math.random() * 999),
+      createdAt: new Date().toISOString()
+    }, rec);
+    state.b3Records.unshift(item);
+    addLog('mencatat limbah B3', item.wasteName || item.code);
+    emit('b3');
+    return item;
+  }
+
+  function updateB3Record(id, patch) {
+    if (!Array.isArray(state.b3Records)) return null;
+    const idx = state.b3Records.findIndex(x => x.id === id);
+    if (idx < 0) return null;
+    state.b3Records[idx] = Object.assign({}, state.b3Records[idx], patch, { updatedAt: new Date().toISOString() });
+    addLog('memperbarui catatan limbah B3', state.b3Records[idx].wasteName || id);
+    emit('b3');
+    return state.b3Records[idx];
+  }
+
+  function deleteB3Record(id) {
+    if (!Array.isArray(state.b3Records)) return false;
+    const idx = state.b3Records.findIndex(x => x.id === id);
+    if (idx < 0) return false;
+    const removed = state.b3Records.splice(idx, 1)[0];
+    addLog('menghapus catatan limbah B3', removed.wasteName || id);
+    emit('b3');
+    return true;
+  }
+
+  /* ---------------- Evidence Center Terpadu (PROPER, PERCA, ISO 14001) ---------------- */
+  function ensureEvidenceSeed(seedRecords) {
+    if (!Array.isArray(state.evidenceRecords)) {
+      state.evidenceRecords = seedRecords.map(x => Object.assign({}, x));
+      persist();
+    }
+  }
+
+  function evidenceRecords() {
+    return Array.isArray(state.evidenceRecords) ? state.evidenceRecords : [];
+  }
+
+  function evidenceForCriterion(program, criterionId) {
+    return evidenceRecords().filter(r => r.program === program && r.criterionId === criterionId);
+  }
+
+  function addEvidenceRecord(rec) {
+    if (!Array.isArray(state.evidenceRecords)) state.evidenceRecords = [];
+    const now = new Date().toISOString();
+    const item = Object.assign({
+      id: 'evr-' + Date.now().toString(36) + Math.floor(Math.random() * 999),
+      createdAt: now,
+      updatedAt: now,
+      photos: [],
+      documents: []
+    }, rec);
+    state.evidenceRecords.unshift(item);
+    addLog('menambahkan evidence ' + item.program, item.title);
+    emit('evidenceCenter');
+    return item;
+  }
+
+  function updateEvidenceRecord(id, patch) {
+    if (!Array.isArray(state.evidenceRecords)) return null;
+    const idx = state.evidenceRecords.findIndex(x => x.id === id);
+    if (idx < 0) return null;
+    state.evidenceRecords[idx] = Object.assign({}, state.evidenceRecords[idx], patch, { updatedAt: new Date().toISOString() });
+    addLog('memperbarui evidence', state.evidenceRecords[idx].title);
+    emit('evidenceCenter');
+    return state.evidenceRecords[idx];
+  }
+
+  function deleteEvidenceRecord(id) {
+    if (!Array.isArray(state.evidenceRecords)) return false;
+    const idx = state.evidenceRecords.findIndex(x => x.id === id);
+    if (idx < 0) return false;
+    const removed = state.evidenceRecords.splice(idx, 1)[0];
+    addLog('menghapus evidence', removed.title || id);
+    emit('evidenceCenter');
+    return true;
   }
 
   function reset() {
@@ -306,7 +470,25 @@
     addImplementation,
     implementationsFor,
     addMeasurement,
+    updateMeasurement,
+    deleteMeasurement,
     measurements,
+    ensureMeasurementsSeed,
+    getParamConfig,
+    setParamConfig,
+    ensureB3Seed,
+    b3Types,
+    saveB3Type,
+    b3Records,
+    addB3Record,
+    updateB3Record,
+    deleteB3Record,
+    ensureEvidenceSeed,
+    evidenceRecords,
+    evidenceForCriterion,
+    addEvidenceRecord,
+    updateEvidenceRecord,
+    deleteEvidenceRecord,
     reset
   };
 })(window);

@@ -4,12 +4,34 @@
   const ui = P.ui;
 
   const ASPECTS = [
-    { id: 'penerapan', label: 'Ketidaksesuaian Penerapan', hint: 'Indikator kriteria belum diterapkan sesuai ketentuan' },
-    { id: 'dokumen', label: 'Ketidaksesuaian Dokumen', hint: 'Dokumen wajib tidak tersedia, kedaluwarsa, atau tidak sesuai' },
-    { id: 'rekaman', label: 'Ketidaksesuaian Rekaman', hint: 'Bukti rekaman kegiatan tidak lengkap atau tidak mutakhir' },
-    { id: 'kinerja', label: 'Ketidaksesuaian Kinerja', hint: 'Kinerja lingkungan melampaui baku mutu atau target internal' },
-    { id: 'lainnya', label: 'Lainnya', hint: 'Temuan lain di luar kategori di atas' }
+    { id: 'penerapan', label: 'Ketidaksesuaian Penerapan', short: 'Penerapan', hint: 'Indikator kriteria belum diterapkan sesuai ketentuan' },
+    { id: 'dokumen', label: 'Ketidaksesuaian Dokumen', short: 'Dokumen', hint: 'Dokumen wajib tidak tersedia, kedaluwarsa, atau tidak sesuai' },
+    { id: 'rekaman', label: 'Ketidaksesuaian Rekaman', short: 'Rekaman', hint: 'Bukti rekaman kegiatan tidak lengkap atau tidak mutakhir' },
+    { id: 'kinerja', label: 'Ketidaksesuaian Kinerja', short: 'Kinerja', hint: 'Kinerja lingkungan melampaui baku mutu atau target internal' },
+    { id: 'lainnya', label: 'Lainnya', short: 'Lainnya', hint: 'Temuan lain di luar kategori di atas' }
   ];
+
+  const SEVERITIES = [
+    { id: 'kritis', label: 'Kritis' },
+    { id: 'mayor', label: 'Mayor' },
+    { id: 'minor', label: 'Minor' }
+  ];
+
+  function inferSeverity(f) {
+    if (f && f.severity && ['kritis', 'mayor', 'minor'].indexOf(f.severity) >= 0) return f.severity;
+    if (f && (f.aspect === 'kinerja' || f.aspect === 'penerapan')) return 'kritis';
+    if (f && f.aspect === 'dokumen') return 'mayor';
+    return 'minor';
+  }
+
+  function ageDays(iso) {
+    if (!iso) return 0;
+    const ref = (P.data && P.data.TODAY) || todayISO();
+    const a = new Date(iso + 'T00:00:00').getTime();
+    const b = new Date(ref + 'T00:00:00').getTime();
+    if (isNaN(a) || isNaN(b)) return 0;
+    return Math.max(0, Math.round((b - a) / 86400000));
+  }
 
   const STATUS = {
     open: { label: 'OPEN', cls: 'red', icon: 'circle-alert', tone: 'red' },
@@ -147,6 +169,17 @@
             </label>
 
             <label class="field">
+              <span>Tingkat Keparahan <em>*</em></span>
+              <div class="control control--block">
+                ${ui.icon('alert-triangle')}
+                <select name="severity" required>
+                  ${SEVERITIES.map(s => `<option value="${s.id}">${s.label}</option>`).join('')}
+                </select>
+                ${ui.icon('chevron-down', 'chev')}
+              </div>
+            </label>
+
+            <label class="field">
               <span>Tanggal Temuan <em>*</em></span>
               <div class="control control--block">
                 ${ui.icon('calendar-days')}
@@ -188,12 +221,87 @@
       </div>`;
   }
 
+  function renderReminderBanner(findings) {
+    const openList = findings.filter(f => f.status === 'open');
+    const criticalActive = findings.filter(f => f.status !== 'closed' && inferSeverity(f) === 'kritis');
+
+    if (!openList.length && !criticalActive.length) {
+      return `
+        <div class="find-reminder is-clear">
+          <div class="find-reminder-head">
+            <div>
+              <div class="find-reminder-title">${ui.icon('check-circle-2')}Semua Temuan Aktif Telah Ditindaklanjuti</div>
+              <div class="find-reminder-sub">Tidak ada temuan berstatus OPEN yang tertunda atau temuan kritis tanpa tindak lanjut.</div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div class="find-reminder">
+        <div class="find-reminder-head">
+          <div>
+            <div class="find-reminder-title">${ui.icon('bell-ring')}Reminder Tindak Lanjut Temuan</div>
+            <div class="find-reminder-sub">
+              Ada <strong>${openList.length} temuan berstatus OPEN</strong> yang belum ditindaklanjuti${criticalActive.length ? ` (termasuk <strong>${criticalActive.length} temuan kritis</strong> aktif)` : ''}. Segera lakukan tindak lanjut sebelum tenggat audit.
+            </div>
+          </div>
+          ${openList.length ? `<button class="btn btn--soft btn--sm" type="button" data-filter="open">${ui.icon('filter')} Lihat ${openList.length} Temuan OPEN</button>` : ''}
+        </div>
+        ${openList.length ? `
+          <div class="find-reminder-items">
+            ${openList.slice(0, 3).map(f => {
+              const days = ageDays(f.date);
+              const sev = inferSeverity(f);
+              return `
+                <div class="find-reminder-item">
+                  <div>
+                    <strong>${ui.escapeHtml(f.title)}</strong>
+                    <span class="sev-pill sev-pill--${sev}">${sev.toUpperCase()}</span>
+                    <div class="find-reminder-age">${ui.escapeHtml(f.location)} · Belum diproses sejak ${fmtDate(f.date)}${days ? ` (${days} hari)` : ''}</div>
+                  </div>
+                  <button class="btn btn--primary btn--sm" type="button" data-next="${f.id}" data-status="in_process">${ui.icon('play')} Tindak Lanjuti</button>
+                </div>`;
+            }).join('')}
+          </div>
+        ` : ''}
+      </div>`;
+  }
+
   function renderTracking(findings, counts) {
     const filter = currentFilter();
     const list = filter === 'all' ? findings : findings.filter(f => f.status === filter);
+    const criticalCount = findings.filter(f => inferSeverity(f) === 'kritis').length;
+    const closePct = findings.length ? Math.round((counts.closed / findings.length) * 100) : 0;
 
     return `
       <div class="tab-body">
+        <!-- SISTEM REMINDER TEMUAN -->
+        ${renderReminderBanner(findings)}
+
+        <!-- RINGKASAN KPI TEMUAN -->
+        <div class="find-kpi-row">
+          <div class="find-kpi"><span>Total Temuan</span><strong>${findings.length}</strong><small>Seluruh periode</small></div>
+          <div class="find-kpi"><span>Temuan Kritis</span><strong class="red">${criticalCount}</strong><small>Prioritas utama</small></div>
+          <div class="find-kpi"><span>Belum Diproses</span><strong class="red">${counts.open}</strong><small>Status OPEN</small></div>
+          <div class="find-kpi"><span>Dalam Proses</span><strong class="amber">${counts.in_process}</strong><small>Status PROCESS</small></div>
+          <div class="find-kpi"><span>Selesai Ditutup</span><strong class="green">${counts.closed}</strong><small>${closePct}% penyelesaian</small></div>
+        </div>
+
+        <!-- GRAFIK ANALITIK TEMUAN -->
+        <div class="find-charts-grid">
+          <div class="find-chart-card">
+            <h4>Status Penyelesaian Temuan</h4>
+            <p>Proporsi temuan OPEN, PROCESS, dan CLOSED (${closePct}% selesai).</p>
+            <div class="find-chart-canvas"><canvas id="findStatusDonut"></canvas></div>
+          </div>
+          <div class="find-chart-card">
+            <h4>Sebaran Temuan per Kategori &amp; Kritis</h4>
+            <p>Jumlah temuan kritis dan distribusi berdasarkan aspek ketidaksesuaian.</p>
+            <div class="find-chart-canvas"><canvas id="findCategoryBar"></canvas></div>
+          </div>
+        </div>
+
         <div class="track-head">
           <div class="track-filters">
             ${filterChip('all', 'Semua', findings.length, filter)}
@@ -222,6 +330,7 @@
   function findingRow(f) {
     const meta = STATUS[f.status];
     const next = NEXT_ACTION[f.status];
+    const sev = inferSeverity(f);
     const photo = f.photo ? `<span class="find-photo" title="${ui.escapeHtml(f.photo.name)}">${ui.icon('image')}<small>${ui.escapeHtml(f.photo.name)}</small></span>` : '';
     const history = (f.followups || []).map(fu =>
       `<li>${ui.icon('corner-down-right')}<span>${ui.escapeHtml(fu.note || 'Status diperbarui')} <em>· ${ui.escapeHtml(fu.at)} · ${ui.escapeHtml(fu.by)}</em></span></li>`
@@ -234,7 +343,7 @@
         </div>
         <div class="find-body">
           <div class="find-title">
-            <h4>${ui.escapeHtml(f.title)}</h4>
+            <h4>${ui.escapeHtml(f.title)}<span class="sev-pill sev-pill--${sev}">${sev.toUpperCase()}</span></h4>
             <span class="find-meta">
               ${ui.icon('tag')}${aspectLabel(f.aspect)}
               ${ui.icon('map-pin')}${ui.escapeHtml(f.location)}
@@ -300,6 +409,7 @@
       const location = String(fd.get('location') || '').trim();
       const description = String(fd.get('description') || '').trim();
       const aspect = String(fd.get('aspect') || 'lainnya');
+      const severity = String(fd.get('severity') || 'kritis');
       const date = String(fd.get('date') || todayISO());
 
       if (!title || !location || !description) {
@@ -307,14 +417,75 @@
         return;
       }
 
-      P.state.addFinding({ title, aspect, location, description, date, photo: photoMeta });
+      P.state.addFinding({ title, aspect, severity, location, description, date, photo: photoMeta });
       form.reset();
       ui.toast(`Temuan "${title}" berhasil dilaporkan.`, 'success');
       P.nav.navigate('#/audit/tracking');
     });
   }
 
+  function mountTrackingCharts(root) {
+    if (!global.Chart) return;
+    const findings = P.state.findings();
+    const counts = countByStatus(findings);
+
+    const statusCanvas = root.querySelector('#findStatusDonut');
+    if (statusCanvas) {
+      new global.Chart(statusCanvas.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+          labels: ['OPEN', 'PROCESS', 'CLOSED'],
+          datasets: [{
+            data: [counts.open, counts.in_process, counts.closed],
+            backgroundColor: ['#D9534F', '#E39B2D', '#087B50'],
+            borderWidth: 2,
+            borderColor: '#FFFFFF'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 11, font: { family: 'Inter', size: 11 }, color: '#334155' } }
+          }
+        }
+      });
+    }
+
+    const catCanvas = root.querySelector('#findCategoryBar');
+    if (catCanvas) {
+      const labels = ['Kritis'].concat(ASPECTS.map(a => a.short));
+      const values = [findings.filter(f => inferSeverity(f) === 'kritis').length]
+        .concat(ASPECTS.map(a => findings.filter(f => f.aspect === a.id).length));
+      const colors = ['#D9534F', '#087B50', '#159B63', '#3B82C4', '#E39B2D', '#64748B'];
+      new global.Chart(catCanvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Jumlah Temuan',
+            data: values,
+            backgroundColor: colors,
+            borderRadius: 7,
+            barThickness: 24
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 10.5 }, color: '#475569' } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, font: { family: 'Inter', size: 10.5 }, color: '#64748B' }, grid: { color: '#EEF4EF' } }
+          }
+        }
+      });
+    }
+  }
+
   function bindTracking(root) {
+    mountTrackingCharts(root);
     root.querySelectorAll('[data-filter]').forEach(btn => {
       btn.addEventListener('click', () => {
         setFilter(btn.getAttribute('data-filter'));

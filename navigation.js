@@ -9,6 +9,8 @@
     { sep: 'MANAJEMEN KEPATUHAN' },
     { id: 'proper', label: 'PROPER Monitoring', icon: 'award', href: '#/proper/kriteria' },
     { id: 'perca', label: 'PERCA', icon: 'scale', href: '#/perca' },
+    { id: 'iso14001', label: 'ISO 14001 Monitoring', icon: 'shield-check', href: '#/iso14001' },
+    { id: 'evidence', label: 'Evidence Center', icon: 'folder-open', href: '#/evidence' },
     { id: 'monitoring', label: 'Status Lingkungan Kerja', icon: 'activity', href: '#/monitoring' },
     { id: 'audit', label: 'Tracking Temuan', icon: 'list-checks', href: '#/audit/tracking' },
     { sep: 'KECERDASAN BUATAN (AI)' },
@@ -49,6 +51,16 @@
       title: 'PERCA',
       eyebrow: 'PERTAMINA ENVIRONMENTAL RATING',
       subtitle: 'Program Penilaian Peringkat Kinerja Pengelolaan Lingkungan (Pelaksanaan Dokumen, Air, B3, Udara, Pemulihan & Gakkum).'
+    },
+    iso14001: {
+      title: 'ISO 14001 Monitoring',
+      eyebrow: 'SISTEM MANAJEMEN LINGKUNGAN',
+      subtitle: 'Evaluasi pemenuhan Klausul 4–10 ISO 14001:2015 serta dokumentasi Evidence Center per klausul.'
+    },
+    evidence: {
+      title: 'Evidence Center',
+      eyebrow: 'DOKUMENTASI TERPADU',
+      subtitle: 'Pusat pencarian bentuk penerapan, dokumentasi foto, dan dokumen pendukung PROPER, PERCA, & ISO 14001.'
     },
     monitoring: {
       title: 'Status Lingkungan Kerja',
@@ -114,7 +126,7 @@
   }
 
   function updateActiveNav() {
-    const map = { dashboard: 'dashboard', proper: 'proper', criteria: 'proper', perca: 'perca', monitoring: 'monitoring', audit: 'audit', ai: 'ai', predictive: 'predictive' };
+    const map = { dashboard: 'dashboard', proper: 'proper', criteria: 'proper', perca: 'perca', iso14001: 'iso14001', evidence: 'evidence', monitoring: 'monitoring', audit: 'audit', ai: 'ai', predictive: 'predictive' };
     const activeId = (current && map[current.view]) || 'dashboard';
     document.querySelectorAll('.nav-item').forEach(el => {
       el.classList.toggle('active', el.getAttribute('data-nav') === activeId);
@@ -328,6 +340,13 @@
     // Support #/perca dan #/perca/:id
     const percaMatch = clean.match(/^#\/perca(?:\/([a-z0-9-]+))?$/);
     if (percaMatch) return { view: 'perca', params: { id: percaMatch[1] || null } };
+
+    // Support #/iso14001 dan #/iso14001/:id
+    const isoMatch = clean.match(/^#\/iso14001(?:\/([a-z0-9-]+))?$/);
+    if (isoMatch) return { view: 'iso14001', params: { id: isoMatch[1] || null } };
+
+    // Support #/evidence (Evidence Center Terpusat)
+    if (clean === '#/evidence') return { view: 'evidence', params: {} };
 
     // Support #/monitoring (Status Lingkungan Kerja)
     if (clean === '#/monitoring') return { view: 'monitoring', params: {} };

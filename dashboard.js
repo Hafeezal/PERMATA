@@ -159,7 +159,7 @@
                 <div class="panel-title">${ui.icon('shield-check')}Sistem Manajemen Lingkungan (ISO 14001:2015)</div>
                 <div class="panel-sub">Tingkat pemenuhan klausul SML & efektivitas pengendalian operasional.</div>
               </div>
-              <span class="badge badge--green">95% Temuan Ditutup</span>
+              <a class="link-more" href="#/iso14001">Detail ISO 14001 ${ui.icon('arrow-right')}</a>
             </div>
             <div class="chart-canvas-box">
               <canvas id="isoCanvas" height="180"></canvas>
@@ -234,10 +234,15 @@
       P.charts.percaChart(percaCanvas, labels, values);
     }
 
-    // 3. Chart ISO 14001:2015
+    // 3. Chart ISO 14001:2015 (Dinamis dari P.iso14001Calc)
     const isoCanvas = root.querySelector('#isoCanvas');
     if (isoCanvas) {
-      P.charts.iso14001Chart(isoCanvas);
+      if (P.iso14001Calc) {
+        const rows = P.iso14001Calc.rows();
+        P.charts.iso14001Chart(isoCanvas, rows.map(r => r.clause.code + ' ' + r.clause.name.split(' ')[0]), rows.map(r => r.score));
+      } else {
+        P.charts.iso14001Chart(isoCanvas);
+      }
     }
 
     // 4. Chart Lingkungan Kerja Terakhir (Dinamis dari P.monitoringCalc)

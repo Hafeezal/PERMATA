@@ -245,7 +245,7 @@
           <div class="tab-bar">
             <div class="tabs"><span class="tab active">${ui.icon('list-checks')}Aspek Penilaian PERCA</span></div>
             <div class="tab-actions">
-              <button class="btn btn--primary btn--sm" type="button" data-perca-input>${ui.icon('plus')}Input Penerapan</button>
+              <button class="btn btn--primary btn--sm" type="button" data-perca-input>${ui.icon('plus')} Tambah Evidence</button>
             </div>
           </div>
           <section class="panel criteria-card">
@@ -296,6 +296,8 @@
     const pct = score(a);
     const st = statusOf(pct);
     const impls = implementations(a.id);
+    const evRecs = P.evidenceCenter ? P.evidenceCenter.recordsFor('PERCA', a.id) : [];
+    const lastDate = P.evidenceCenter ? P.evidenceCenter.latestExecutionDate('PERCA', a.id) : null;
     const verifiedCount = a.indicators.filter(i => i.status === 'verified').length;
 
     return `
@@ -315,11 +317,12 @@
               ${ui.metaChip('map-pin', data.facilityName(ctx.scope.facility))}
               ${ui.metaChip('calendar-days', 'Periode ' + ctx.scope.period)}
               ${ui.metaChip('user', 'PIC: ' + a.pic)}
+              ${ui.metaChip('clock', lastDate ? 'Terakhir Dilakukan: ' + ui.formatDate(lastDate) : 'Belum ada penerapan yang tercatat.')}
             </div>
           </div>
           <div class="hero-actions">
             ${ui.badge(st.label, st.tone, true)}
-            <button class="btn btn--primary" type="button" data-perca-input="${a.id}">${ui.icon('plus')}Input Penerapan</button>
+            <button class="btn btn--primary" type="button" data-perca-input="${a.id}">${ui.icon('plus')} Tambah Bentuk Penerapan</button>
             <a class="btn btn--ghost" href="#/perca">${ui.icon('arrow-left')}Kembali</a>
           </div>
         </div>
@@ -337,7 +340,7 @@
           </div>
           <div class="progress-targets">
             <div class="target-row"><span>Target internal</span><strong>${TARGET}%</strong></div>
-            <div class="target-row"><span>Evidence</span><strong>${a.evidenceDocs.length} dokumen · ${a.evidencePhotos.length} foto</strong></div>
+            <div class="target-row"><span>Evidence Center</span><strong>${evRecs.length} rekaman</strong></div>
           </div>
         </div>
       </section>
@@ -411,7 +414,9 @@
             </div>
           </div>
         </section>
-      </div>`;
+      </div>
+
+      ${P.evidenceCenter ? P.evidenceCenter.renderSection('PERCA', a.id) : ''}`;
   }
 
   function render(ctx) {
@@ -485,8 +490,18 @@
       btn.addEventListener('click', () => P.nav.navigate('#/perca/' + btn.getAttribute('data-perca')));
     });
     root.querySelectorAll('[data-perca-input]').forEach(btn => {
-      btn.addEventListener('click', () => openInput(btn.getAttribute('data-perca-input') || ctx.id));
+      btn.addEventListener('click', () => {
+        const cid = btn.getAttribute('data-perca-input') || ctx.id || '';
+        if (P.evidenceCenter) {
+          P.evidenceCenter.openFormModal({ program: 'PERCA', criterionId: cid });
+        } else {
+          openInput(cid);
+        }
+      });
     });
+    if (ctx.id && P.evidenceCenter) {
+      P.evidenceCenter.mountSection(root);
+    }
     root.querySelectorAll('[data-perca-preview]').forEach(el => {
       el.addEventListener('click', () => {
         const name = el.getAttribute('data-perca-preview');

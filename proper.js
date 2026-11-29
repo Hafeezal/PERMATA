@@ -24,7 +24,7 @@
             </div>
             <div class="tab-actions">
               <button class="btn btn--primary btn--sm" id="btnInputPenerapanMain" type="button">
-                ${ui.icon('plus-circle')} Input Penerapan Baru
+                ${ui.icon('plus')} Tambah Evidence
               </button>
             </div>
           </div>
@@ -164,6 +164,9 @@
   }
 
   function evidenceTab(scope) {
+    if (P.evidenceCenter) {
+      return P.evidenceCenter.renderCentralTable('PROPER');
+    }
     const list = data.evidenceForScope(scope);
     const stats = data.evidenceStats(list);
     return `
@@ -373,10 +376,17 @@
       }
     }
 
-    // Event tombol input penerapan
+    // Event tombol tambah evidence global PROPER
     const btnInput = document.getElementById('btnInputPenerapanMain');
     if (btnInput) {
-      btnInput.addEventListener('click', () => openInputModal());
+      btnInput.addEventListener('click', () => {
+        if (P.evidenceCenter) P.evidenceCenter.openFormModal({ program: 'PROPER' });
+        else openInputModal();
+      });
+    }
+
+    if (ctx.tab === 'evidence' && P.evidenceCenter) {
+      P.evidenceCenter.mountCentralTable(root, 'PROPER');
     }
 
     // Klik kriteria row

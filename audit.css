@@ -635,3 +635,179 @@
     justify-content: flex-end;
   }
 }
+
+
+/* ---- Tracking Temuan: Reminder, KPI & Analytics Charts ---- */
+.find-reminder {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid rgba(217, 83, 79, .32);
+  border-left: 5px solid var(--red);
+  background: linear-gradient(135deg, #FFF7F7 0%, #FFFBEB 100%);
+  box-shadow: var(--shadow-sm);
+}
+
+.find-reminder.is-clear {
+  border-color: var(--line-strong);
+  border-left-color: var(--forest);
+  background: var(--green-50);
+}
+
+.find-reminder-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.find-reminder-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 750;
+  color: #991B1B;
+}
+
+.find-reminder.is-clear .find-reminder-title {
+  color: var(--forest);
+}
+
+.find-reminder-sub {
+  font-size: 12px;
+  color: #7F1D1D;
+  margin-top: 2px;
+}
+
+.find-reminder.is-clear .find-reminder-sub {
+  color: var(--dark-soft);
+}
+
+.find-reminder-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.find-reminder-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: #FFFFFF;
+  border: 1px solid rgba(217, 83, 79, .18);
+  font-size: 12px;
+}
+
+.find-reminder-item strong {
+  color: var(--dark);
+}
+
+.find-reminder-age {
+  font-size: 11px;
+  color: var(--red);
+  font-weight: 600;
+}
+
+.find-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.find-kpi {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.find-kpi span {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--slate);
+}
+
+.find-kpi strong {
+  font-size: 22px;
+  font-weight: 750;
+  color: var(--dark);
+  line-height: 1.1;
+}
+
+.find-kpi strong.red { color: var(--red); }
+.find-kpi strong.amber { color: var(--amber); }
+.find-kpi strong.green { color: var(--forest); }
+.find-kpi strong.blue { color: var(--blue); }
+
+.find-kpi small {
+  font-size: 10.5px;
+  color: var(--slate-400);
+}
+
+.find-charts-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.35fr;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.find-chart-card {
+  background: #FAFDFB;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 14px 16px;
+}
+
+.find-chart-card h4 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dark);
+  margin-bottom: 2px;
+}
+
+.find-chart-card p {
+  font-size: 11px;
+  color: var(--slate);
+  margin-bottom: 10px;
+}
+
+.find-chart-canvas {
+  height: 195px;
+  position: relative;
+}
+
+.sev-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--pill);
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-left: 6px;
+}
+
+.sev-pill--kritis { background: var(--red-soft); color: var(--red); }
+.sev-pill--mayor { background: var(--amber-soft); color: #B45309; }
+.sev-pill--minor { background: var(--blue-soft); color: var(--blue); }
+
+@media (max-width: 960px) {
+  .find-kpi-row { grid-template-columns: repeat(3, 1fr); }
+  .find-charts-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  .find-kpi-row { grid-template-columns: repeat(2, 1fr); }
+}
