@@ -9,8 +9,19 @@
 
   let activeTab = 'proper'; // proper | perca | iso14001
   let todayDate = '2026-10-20';
-  let properAuditDate = '2026-11-20';
-  let percaAuditDate = '2026-11-25';
+  // Mode Skenario: override lokal, TIDAK PERNAH dipersistenkan.
+  let scenarioResult = null;
+
+  const RANK_COLORS = { Emas: '#D4A72C', Hijau: '#087B50', Biru: '#2563EB', Merah: '#D9534F' };
+  const RANK_TONES = { Emas: 'emas', Hijau: 'hijau', Biru: 'biru', Merah: 'merah' };
+
+  function configuredDates() {
+    const s = P.state && P.state.settings ? P.state.settings() : {};
+    return {
+      proper: s.auditDateProper || '2026-11-20',
+      perca: s.auditDatePerca || '2026-11-25'
+    };
+  }
 
   function daysDiff(fromISO, toISO) {
     const a = new Date(fromISO + 'T00:00:00').getTime();
@@ -39,9 +50,108 @@
     return { openFindings: findings.filter(f => f.status === 'open').length, overParams, b3Sum };
   }
 
+  /* ---------------- Blok proyeksi M2 ---------------- */
+  function renderMonteCarlo(sim) {
+    const probs = sim.probabilities;
+    const pct = k => Math.round(probs[k] * 100);
+    const maxCount = Math.max.apply(null, sim.histogram.concat([1]));
+    return `
+      <section class="panel pa-mc">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">${ui.icon('bar-chart-3')} Distribusi Proyeksi — ${sim.runs} simulasi</div>
+            <div class="panel-sub">Proyeksi aturan + ketidakpastian (noise pengukuran, penutupan temuan, resolusi B3/NAB, lag verifikasi evidence). Bukan prediksi akurat — p50 hanya median aturan.</div>
+          </div>
+          <div class="pa-mc-percentiles">
+            <span class="badge badge--gray">p10 ${sim.p10}</span>
+            <span class="badge badge--blue">p50 ${sim.p50}</span>
+            <span class="badge badge--gray">p90 ${sim.p90}</span>
+          </div>
+        </div>
+        <div class="pa-mc-grid">
+          ${['merah', 'biru', 'hijau', 'emas'].map((k, i) => `
+            <div class="pa-mc-col">
+              <div class="pa-mc-bar" style="height:${Math.max(4, Math.round(sim.histogram[i] / maxCount * 90))}px;background:${RANK_COLORS[['Merah','Biru','Hijau','Emas'][i]]}"></div>
+              <strong>${pct(k)}%</strong>
+              <span>${['Merah','Biru','Hijau','Emas'][i]}</span>
+            </div>`).join('')}
+        </div>
+      </section>`;
+  }
+
+  function renderDrivers(drivers) {
+    return `
+      <section class="panel" style="margin-top:16px">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">${ui.icon('git-branch')} Driver Proyeksi (leave-one-out)</div>
+            <div class="panel-sub">Input yang, bila diperbaiki ke kondisi terbaik, menaikkan peringkat proyeksi.</div>
+          </div>
+        </div>
+        <div class="pa-list">
+          ${drivers.map(d => `
+            <div class="pa-list-item is-warn">
+              <div>
+                <strong>${ui.escapeHtml(d.label)}: ${d.current}${d.unit || ''} → ${d.best}${d.unit || ''}</strong>
+                <span>Berpotensi menaikkan proyeksi ${d.contribution} tingkat peringkat.</span>
+              </div>
+              <span class="badge badge--amber">+${d.contribution}</span>
+            </div>`).join('')}
+        </div>
+      </section>`;
+  }
+
+  function scenarioField(id, label, placeholder) {
+    return `<label class="mon-filter-item">${label}: <input type="number" id="${id}" min="0" placeholder="${placeholder}"></label>`;
+  }
+
+  function renderScenarioPanel(appSnap) {
+    const cur = appSnap && appSnap.proper ? appSnap.proper : {};
+    const comp = cur.compliance ? cur.compliance.score : '';
+    const beyond = cur.beyond ? cur.beyond.score : '';
+    const openF = appSnap && appSnap.findings ? appSnap.findings.open : '';
+    const res = scenarioResult;
+    let resultHtml = '';
+    if (res) {
+      const d = res.delta;
+      const arrow = d.rankChange > 0 ? `Naik ${d.rankChange} tingkat` : d.rankChange < 0 ? `Turun ${Math.abs(d.rankChange)} tingkat` : 'Tidak berubah';
+      resultHtml = `
+        <div class="pa-scenario-result">
+          <div class="pa-meta-chips">
+            <span class="badge badge--blue">Skenario: ${res.scenario.rank.toUpperCase()}</span>
+            <span class="badge ${d.rankChange > 0 ? 'badge--green' : d.rankChange < 0 ? 'badge--red' : 'badge--gray'}">${arrow}</span>
+            <span class="badge badge--gray">Peluang capai target: ${(d.probabilityShift >= 0 ? '+' : '') + Math.round(d.probabilityShift * 100)} pts</span>
+          </div>
+          ${d.driversChanged.length ? `<p class="panel-sub">Driver berubah: ${d.driversChanged.map(ui.escapeHtml).join(', ')}</p>` : ''}
+        </div>`;
+    }
+    return `
+      <section class="panel pa-scenario">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">${ui.icon('flask-conical')} Mode: Skenario <span class="badge badge--amber">Mode: Skenario</span></div>
+            <div class="panel-sub">Uji dampak perubahan input terhadap proyeksi. Override bersifat sementara — tidak mengubah data live dan tidak disimpan.</div>
+          </div>
+        </div>
+        <div class="pa-scenario-grid">
+          ${scenarioField('paScComp', 'Ketaatan %', 'live: ' + comp)}
+          ${scenarioField('paScBeyond', 'Beyond %', 'live: ' + beyond)}
+          ${scenarioField('paScOpen', 'Temuan OPEN', 'live: ' + openF)}
+          ${scenarioField('paScDays', 'Sisa hari', 'live: ' + daysDiff(todayDate, configuredDates().proper))}
+        </div>
+        <div class="set-actions">
+          <button class="btn btn--primary btn--sm" type="button" id="paRunScenario">${ui.icon('play')} Jalankan Skenario</button>
+          <button class="btn btn--soft btn--sm" type="button" id="paResetScenario">Reset</button>
+        </div>
+        ${resultHtml}
+      </section>`;
+  }
+
   /* ---------------- 1. TAB PROPER ---------------- */
   function renderProperTab(ctx) {
     const scope = ctx.scope;
+    const dates = configuredDates();
+    const properAuditDate = dates.proper;
     const daysLeft = daysDiff(todayDate, properAuditDate);
     const sig = liveSignals(ctx.scope);
     const appSnap = P.snapshot ? P.snapshot.build(scope) : null;
@@ -58,34 +168,20 @@
       : (P.state && P.state.evidenceRecords
         ? P.state.evidenceRecords().filter(r => r.program === 'PROPER').length : 0);
 
-    // Logika prediksi peringkat berbasis data aktual + sisa waktu menuju audit
-    const hasCriticalBlocker = sig.b3Sum.overdueCount > 0 || sig.overParams.length >= 2 || snap.compliance.score < 70;
-    let predicted = 'Biru';
-    let nextTarget = 'Hijau';
-    let rankColor = '#2563EB';
-    let rationale = '';
+    // Prediction engine M2: proyeksi aturan + Monte Carlo ketidakpastian.
+    const proj = (P.prediction && appSnap)
+      ? P.prediction.project(appSnap, { today: todayDate, auditDate: properAuditDate })
+      : null;
+    const sim = (P.prediction && appSnap)
+      ? P.prediction.simulate(appSnap, { today: todayDate, auditDate: properAuditDate, runs: 2000, seed: 42 })
+      : null;
 
-    if (hasCriticalBlocker && daysLeft <= 14) {
-      predicted = 'Merah';
-      nextTarget = 'Biru';
-      rankColor = '#D9534F';
-      rationale = `Dengan sisa waktu ${Math.max(0, daysLeft)} hari menuju audit pemerintah, terdapat penghambat kritis (limbah B3 terlambat atau pelampauan baku mutu) yang berisiko menggugurkan ketaatan.`;
-    } else if (snap.compliance.score >= 95 && snap.beyond.score >= 85 && sig.openFindings <= 1 && sig.b3Sum.overdueCount === 0 && sig.overParams.length === 0) {
-      predicted = 'Emas';
-      nextTarget = 'Pertahankan Emas';
-      rankColor = '#D4A72C';
-      rationale = `Ketaatan (${snap.compliance.score}%) dan Beyond Compliance (${snap.beyond.score}%) berada pada level sangat kuat tanpa temuan kritis terbuka.`;
-    } else if (snap.compliance.score >= 90 && snap.beyond.score >= 70 && sig.b3Sum.overdueCount === 0 && sig.overParams.length <= 1) {
-      predicted = 'Hijau';
-      nextTarget = 'Emas';
-      rankColor = '#087B50';
-      rationale = `Kesiapan ketaatan (${snap.compliance.score}%) dan Beyond Compliance (${snap.beyond.score}%) mendukung pencapaian Peringkat Hijau apabila temuan aktif ditutup sebelum hari-H.`;
-    } else {
-      predicted = 'Biru';
-      nextTarget = 'Hijau';
-      rankColor = '#2563EB';
-      rationale = `Ketaatan dasar terpenuhi (${snap.compliance.score}%), namun untuk menembus Peringkat Hijau masih diperlukan penguatan pada beberapa kriteria ketaatan/beyond compliance dan penutupan temuan sebelum tanggal audit.`;
-    }
+    const predicted = proj ? proj.rank : 'Biru';
+    const nextTarget = proj ? proj.nextTarget : 'Hijau';
+    const rankColor = RANK_COLORS[predicted] || '#2563EB';
+    const rationale = proj ? proj.rationale : 'Mode proyeksi tidak tersedia — muat ulang halaman.';
+    const drivers = proj ? proj.drivers : [];
+    const orbTone = RANK_TONES[predicted] || 'biru';
 
     const strengths = allRows.slice().sort((a, b) => b.score - a.score).slice(0, 3);
     const pushTargets = (nextTarget === 'Biru' ? compRows : (nextTarget === 'Hijau' ? compRows.concat(beyondRows) : beyondRows))
@@ -93,26 +189,23 @@
       .sort((a, b) => a.score - b.score)
       .slice(0, 3);
 
-    const orbTone = predicted.toLowerCase(); // emas | hijau | biru | merah | hitam
-
     return `
       <!-- BAR TANGGAL AUDIT PEMERINTAH -->
       <div class="pa-date-bar">
         <div class="pa-date-copy">
           <strong>${ui.icon('calendar-days')} Jadwal Audit PROPER Pemerintah</strong>
-          <span>Atur tanggal hari ini &amp; tanggal verifikasi pemerintah untuk menghitung proyeksi kesiapan pada hari-H.</span>
+          <span>Tanggal verifikasi diatur di <a href="#/settings">Pengaturan</a>; proyeksi dihitung ulang otomatis saat data berubah.</span>
         </div>
         <div class="pa-date-inputs">
           <label class="mon-filter-item">Hari Ini: <input type="date" id="paTodayDate" value="${todayDate}"></label>
-          <label class="mon-filter-item">Tanggal Audit: <input type="date" id="paProperAudit" value="${properAuditDate}"></label>
-          <span class="pa-days-pill">${daysLeft >= 0 ? `Sisa ${daysLeft} hari menuju audit` : `Lewat ${Math.abs(daysLeft)} hari`}</span>
+          <span class="pa-days-pill">Audit: ${properAuditDate} · ${daysLeft >= 0 ? `Sisa ${daysLeft} hari` : `Lewat ${Math.abs(daysLeft)} hari`}</span>
         </div>
       </div>
 
       <!-- HERO PREDIKSI PROPER -->
       <section class="pa-hero">
         <div class="pa-hero-left">
-          <span class="pa-eyebrow">PROYEKSI AI PREDICTIVE AUDIT · PROPER (PERMEN LH/BPLH 7/2025)</span>
+          <span class="pa-eyebrow">PROYEKSI ATURAN + KETIDAKPASTIAN · PROPER (PERMEN LH/BPLH 7/2025)</span>
           <h2>Proyeksi Peringkat Hari-H: <span style="color:${rankColor}">${predicted.toUpperCase()}</span></h2>
           <p>${ui.escapeHtml(rationale)}</p>
           <div class="pa-meta-chips">
@@ -121,14 +214,18 @@
             <span class="badge badge--gray">Evidence PROPER: ${evProper} rekaman</span>
             <span class="badge ${sig.openFindings ? 'badge--red' : 'badge--green'}">Temuan OPEN: ${sig.openFindings}</span>
             ${sig.b3Sum.overdueCount ? `<span class="badge badge--red">Limbah B3 Terlambat: ${sig.b3Sum.overdueCount} batch</span>` : ''}
+            ${proj ? `<span class="badge badge--gray">Keyakinan: ${proj.confidence}</span>` : ''}
           </div>
         </div>
         <div class="pa-rank-orb pa-orb--${orbTone}">
-          <span>PREDIKSI</span>
+          <span>PROYEKSI</span>
           <strong>${predicted.toUpperCase()}</strong>
           <small>Target: ${nextTarget}</small>
         </div>
       </section>
+
+      ${sim ? renderMonteCarlo(sim) : ''}
+      ${drivers.length ? renderDrivers(drivers) : ''}
 
       <!-- KELEBIHAN VS KEKURANGAN -->
       <div class="pa-two-col">
@@ -215,11 +312,14 @@
               </article>`;
           }).join('')}
         </div>
-      </section>`;
+      </section>
+
+      ${renderScenarioPanel(appSnap)}`;
   }
 
   /* ---------------- 2. TAB PERCA ---------------- */
   function renderPercaTab(ctx) {
+    const percaAuditDate = configuredDates().perca;
     const daysLeft = daysDiff(todayDate, percaAuditDate);
     const appSnap = P.snapshot ? P.snapshot.build(ctx.scope) : null;
     const percaSnap = appSnap && appSnap.perca;
@@ -244,8 +344,7 @@
         </div>
         <div class="pa-date-inputs">
           <label class="mon-filter-item">Hari Ini: <input type="date" id="paTodayDate" value="${todayDate}"></label>
-          <label class="mon-filter-item">Tanggal Verifikasi: <input type="date" id="paPercaAudit" value="${percaAuditDate}"></label>
-          <span class="pa-days-pill">${daysLeft >= 0 ? `Sisa ${daysLeft} hari` : `Lewat ${Math.abs(daysLeft)} hari`}</span>
+          <span class="pa-days-pill">Verifikasi: ${percaAuditDate} · ${daysLeft >= 0 ? `Sisa ${daysLeft} hari` : `Lewat ${Math.abs(daysLeft)} hari`}</span>
         </div>
       </div>
 
@@ -412,10 +511,41 @@
 
     const tEl = root.querySelector('#paTodayDate');
     if (tEl) tEl.addEventListener('change', () => { todayDate = tEl.value; P.nav.renderView(); });
-    const pEl = root.querySelector('#paProperAudit');
-    if (pEl) pEl.addEventListener('change', () => { properAuditDate = pEl.value; P.nav.renderView(); });
-    const pcEl = root.querySelector('#paPercaAudit');
-    if (pcEl) pcEl.addEventListener('change', () => { percaAuditDate = pcEl.value; P.nav.renderView(); });
+
+    const runBtn = root.querySelector('#paRunScenario');
+    if (runBtn) runBtn.addEventListener('click', () => {
+      const appSnap = P.snapshot ? P.snapshot.build(P.state.scope()) : null;
+      if (!appSnap || !P.prediction) { ui.toast('Mesin proyeksi belum siap.', 'error'); return; }
+      const dates = configuredDates();
+      const overrides = {};
+      const fields = [
+        ['#paScComp', 'compliancePct', 0, 100],
+        ['#paScBeyond', 'beyondPct', 0, 100],
+        ['#paScOpen', 'openFindings', 0, 999],
+        ['#paScDays', 'daysLeft', 0, 3650]
+      ];
+      fields.forEach(([sel, key, lo, hi]) => {
+        const el = root.querySelector(sel);
+        if (!el || el.value === '') return;
+        let n = Number(el.value);
+        if (isNaN(n)) return;
+        n = Math.min(hi, Math.max(lo, n));
+        overrides[key] = key === 'compliancePct' || key === 'beyondPct' ? n : Math.round(n);
+      });
+      scenarioResult = P.prediction.whatIf(appSnap, overrides, {
+        today: todayDate,
+        auditDate: dates.proper,
+        runs: 1000,
+        seed: 42
+      });
+      P.nav.renderView();
+    });
+
+    const resetBtn = root.querySelector('#paResetScenario');
+    if (resetBtn) resetBtn.addEventListener('click', () => {
+      scenarioResult = null;
+      P.nav.renderView();
+    });
   }
 
   P.views = P.views || {};

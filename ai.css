@@ -1056,3 +1056,81 @@
 @media (max-width: 900px) {
   .pa-two-col { grid-template-columns: 1fr; }
 }
+
+/* ---- M2: Monte Carlo & Mode Skenario ---- */
+.pa-mc-percentiles {
+  display: flex;
+  gap: 6px;
+}
+
+.pa-mc-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  padding: 8px 0 4px;
+  align-items: end;
+}
+
+.pa-mc-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.pa-mc-col strong {
+  font-size: 18px;
+  color: var(--dark);
+}
+
+.pa-mc-col span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.pa-mc-bar {
+  width: 100%;
+  max-width: 72px;
+  border-radius: 8px 8px 0 0;
+  min-height: 4px;
+}
+
+.pa-scenario {
+  border-left: 4px solid var(--amber, #E39B2D);
+}
+
+.pa-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 8px 0 12px;
+}
+
+.pa-scenario-result {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line, #E2E8F0);
+}
+
+.set-wrap .set-form {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  max-width: 560px;
+}
+
+.set-wrap .set-actions {
+  margin-top: 14px;
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .pa-mc-grid, .pa-scenario-grid, .set-wrap .set-form { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  .pa-mc-grid, .pa-scenario-grid, .set-wrap .set-form { grid-template-columns: 1fr; }
+}

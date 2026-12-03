@@ -18,16 +18,16 @@
     { id: 'predictive', label: 'Predictive AI & Simulasi', icon: 'sparkles', href: '#/predictive' },
     { sep: '' },
     { id: 'klh', label: 'Kunjungi KLH/BPLH', icon: 'external-link', external: 'https://jdih.kemenlh.go.id/dokumen/peraturan-klh-bplh' },
-    { id: 'settings', label: 'Pengaturan', icon: 'settings' }
+    { id: 'settings', label: 'Pengaturan', icon: 'settings', href: '#/settings' }
   ];
 
   const SOON_CONTENT = {
-    settings: {
-      title: 'Pengaturan',
-      heading: 'Konfigurasi Sistem PERMATA',
-      icon: 'settings',
-      text: 'Pengaturan mencakup master fasilitas PT Pertamina Patra Niaga, konfigurasi kriteria penilaian PROPER dan PERCA, hak akses pengguna, dan preferensi notifikasi.',
-      items: ['Master fasilitas dan titik sampling', 'Konfigurasi target ketaatan internal', 'Peran pengguna dan audit log']
+    profile: {
+      title: 'Profil Saya',
+      heading: 'Profil Pengguna',
+      icon: 'user',
+      text: 'Profil demo menggunakan identitas petugas lingkungan PT Pertamina Patra Niaga.',
+      items: []
     }
   };
 
@@ -81,6 +81,11 @@
       title: 'Predictive AI & Simulasi Audit',
       eyebrow: 'KECERDASAN BUATAN / AUDIT PREDICTOR',
       subtitle: 'Proyeksi peringkat PROPER & PERCA, simulasi gap regulasi, dan rekomendasi target yang bisa dikejar.'
+    },
+    settings: {
+      title: 'Pengaturan',
+      eyebrow: 'KONFIGURASI SISTEM',
+      subtitle: 'Tanggal audit dan preferensi yang dipakai seluruh modul PERMATA.'
     }
   };
 
@@ -126,7 +131,7 @@
   }
 
   function updateActiveNav() {
-    const map = { dashboard: 'dashboard', proper: 'proper', criteria: 'proper', perca: 'perca', iso14001: 'iso14001', evidence: 'evidence', monitoring: 'monitoring', audit: 'audit', ai: 'ai', predictive: 'predictive' };
+    const map = { dashboard: 'dashboard', proper: 'proper', criteria: 'proper', perca: 'perca', iso14001: 'iso14001', evidence: 'evidence', monitoring: 'monitoring', audit: 'audit', ai: 'ai', predictive: 'predictive', settings: 'settings' };
     const activeId = (current && map[current.view]) || 'dashboard';
     document.querySelectorAll('.nav-item').forEach(el => {
       el.classList.toggle('active', el.getAttribute('data-nav') === activeId);
@@ -249,8 +254,10 @@
           });
         } else if (action === 'logout') {
           ui.toast('Mode demo: sesi pengguna tetap aktif.', 'info');
+        } else if (action === 'settings') {
+          navigate('#/settings');
         } else {
-          ui.soon(SOON_CONTENT.settings);
+          ui.soon(SOON_CONTENT.profile);
         }
       });
     });
@@ -356,6 +363,9 @@
 
     // Support #/predictive (Predictive AI & Simulasi)
     if (clean === '#/predictive') return { view: 'predictive', params: {} };
+
+    // Support #/settings (Pengaturan)
+    if (clean === '#/settings') return { view: 'settings', params: {} };
 
     // Support #/audit (Tracking Temuan)
     const auditMatch = clean.match(/^#\/audit\/(upload|tracking)$/);

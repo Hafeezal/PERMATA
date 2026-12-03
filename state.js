@@ -19,7 +19,11 @@
       paramConfigs: {},
       b3Records: null,
       b3Types: null,
-      evidenceRecords: null
+      evidenceRecords: null,
+      settings: {
+        auditDateProper: '2026-11-20',
+        auditDatePerca: '2026-11-25'
+      }
     };
   }
 
@@ -87,6 +91,8 @@
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       const merged = Object.assign(defaultState(), parsed);
+      const dft = defaultState();
+      merged.settings = Object.assign({}, dft.settings, parsed.settings || {});
       const validFacilities = ['all', 'tbbm-a', 'tbbm-b', 'tbbm-c', 'tbbm-d'];
       if (validFacilities.indexOf(merged.facility) < 0) merged.facility = 'tbbm-a';
       return merged;
@@ -452,6 +458,26 @@
     return true;
   }
 
+  /* ---------------- Pengaturan ---------------- */
+  function settings() {
+    if (!state.settings || typeof state.settings !== 'object') {
+      state.settings = Object.assign({}, defaultState().settings);
+    }
+    return state.settings;
+  }
+
+  function setSettings(patch) {
+    const next = Object.assign({}, settings(), patch || {});
+    if (next.auditDateProper !== settings().auditDateProper || next.auditDatePerca !== settings().auditDatePerca) {
+      state.settings = next;
+      addLog('memperbarui pengaturan', 'tanggal audit');
+      emit('settings');
+    } else {
+      state.settings = next;
+    }
+    return state.settings;
+  }
+
   function reset() {
     state = defaultState();
     emit('reset');
@@ -503,6 +529,8 @@
     addEvidenceRecord,
     updateEvidenceRecord,
     deleteEvidenceRecord,
+    settings,
+    setSettings,
     reset
   };
 })(window);
