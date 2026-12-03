@@ -408,7 +408,7 @@
               <div class="evc-photo-thumb">
                 ${ph.dataUrl
                   ? `<img src="${ph.dataUrl}" alt="${ui.escapeHtml(ph.name)}">`
-                  : `<div style="text-align:center;color:var(--forest);padding:12px">${ui.icon('image')}<div style="font-size:11px;margin-top:6px;color:var(--slate)">Pratinjau simulasi</div></div>`}
+                  : `<div style="text-align:center;color:var(--forest);padding:12px">${ui.icon('image')}<div style="font-size:11px;margin-top:6px;color:var(--slate)">${ph.metadataOnly ? 'Tidak tersimpan (metadata saja)' : 'Pratinjau simulasi'}</div></div>`}
               </div>
               <div class="evc-photo-cap" title="${ui.escapeHtml(ph.name)}">${ui.escapeHtml(ph.name)}</div>
             </div>`).join('')}
@@ -426,7 +426,7 @@
               size: 'lg',
               body: ph.dataUrl
                 ? `<div class="evc-zoom-box"><img src="${ph.dataUrl}" alt="${ui.escapeHtml(ph.name)}"></div>`
-                : `<div style="padding:36px;text-align:center;background:var(--bg);border-radius:12px">${ui.icon('image')}<p style="margin-top:10px;font-weight:600">${ui.escapeHtml(ph.name)}</p><p class="tiny muted">Berkas foto simulasi. Unggah foto asli melalui tombol Edit untuk melihat pratinjau penuh.</p></div>`,
+                : `<div style="padding:36px;text-align:center;background:var(--bg);border-radius:12px">${ui.icon('image')}<p style="margin-top:10px;font-weight:600">${ui.escapeHtml(ph.name)}</p><p class="tiny muted">${ph.metadataOnly ? 'Berkas tidak tersimpan — melebihi batas ukuran 1,2 MB, hanya metadata yang dicatat.' : 'Berkas foto simulasi. Unggah foto asli melalui tombol Edit untuk melihat pratinjau penuh.'}</p></div>`,
               footer: `${ph.dataUrl ? `<a class="btn btn--ghost" href="${ph.dataUrl}" download="${ui.escapeHtml(ph.name)}">${ui.icon('download')} Unduh Foto</a>` : ''}
                        <button class="btn btn--primary" data-modal-close type="button">Tutup</button>`
             });
@@ -459,12 +459,14 @@
                 ${ui.icon('file-text')}
                 <div>
                   <strong>${ui.escapeHtml(d.name)}</strong>
-                  <span style="display:block">${ui.escapeHtml(d.format || fileExt(d.name))} · ${formatSize(d.size)} · Diunggah ${ui.formatDate(d.uploadedAt || rec.executionDate)}</span>
+                  <span style="display:block">${ui.escapeHtml(d.format || fileExt(d.name))} · ${formatSize(d.size)} · Diunggah ${ui.formatDate(d.uploadedAt || rec.executionDate)}${d.metadataOnly ? ' · <strong>hanya metadata, berkas tidak tersimpan</strong>' : ''}</span>
                 </div>
               </div>
               <div style="display:flex;gap:6px">
-                <button class="btn btn--ghost btn--sm" type="button" data-doc-prev="${idx}">${ui.icon('eye')} Preview</button>
-                <button class="btn btn--soft btn--sm" type="button" data-doc-dl="${idx}">${ui.icon('download')} Unduh</button>
+                ${d.metadataOnly
+                  ? ui.badge('Metadata saja', 'amber')
+                  : `<button class="btn btn--ghost btn--sm" type="button" data-doc-prev="${idx}">${ui.icon('eye')} Preview</button>
+                     <button class="btn btn--soft btn--sm" type="button" data-doc-dl="${idx}">${ui.icon('download')} Unduh</button>`}
               </div>
             </div>`).join('')}
         </div>`,
@@ -685,7 +687,7 @@
             <div class="evc-upload-item">
               <div class="evc-upload-meta">
                 ${ui.icon('image')}
-                <div><strong>${ui.escapeHtml(f.name)}</strong><span>${ui.escapeHtml(f.format)} · ${formatSize(f.size)} · Siap</span></div>
+                <div><strong>${ui.escapeHtml(f.name)}</strong><span>${ui.escapeHtml(f.format)} · ${formatSize(f.size)} · ${f.metadataOnly ? 'Metadata saja (>1,2 MB)' : 'Siap'}</span></div>
               </div>
               <button class="btn btn--ghost btn--sm" type="button" data-rm-photo="${i}" title="Hapus file">${ui.icon('x')}</button>
             </div>`).join('');
@@ -694,7 +696,7 @@
             <div class="evc-upload-item">
               <div class="evc-upload-meta">
                 ${ui.icon('file-text')}
-                <div><strong>${ui.escapeHtml(f.name)}</strong><span>${ui.escapeHtml(f.format)} · ${formatSize(f.size)} · Siap</span></div>
+                <div><strong>${ui.escapeHtml(f.name)}</strong><span>${ui.escapeHtml(f.format)} · ${formatSize(f.size)} · ${f.metadataOnly ? 'Metadata saja (>1,2 MB)' : 'Siap'}</span></div>
               </div>
               <button class="btn btn--ghost btn--sm" type="button" data-rm-doc="${i}" title="Hapus file">${ui.icon('x')}</button>
             </div>`).join('');
@@ -737,6 +739,9 @@
                 renderFileLists();
               };
               reader.readAsDataURL(file);
+            } else {
+              entry.metadataOnly = true;
+              ui.toast(`File "${file.name}" melebihi 1,2 MB — hanya metadata yang tersimpan; berkas tidak dapat ditampilkan atau diunduh.`, 'error');
             }
             targetArr.push(entry);
           });

@@ -660,7 +660,7 @@
   function readFileAsDataUrl(file, cb) {
     if (!file) { cb(null); return; }
     if (file.size > 1500000) {
-      cb({ name: file.name, size: file.size, type: file.type, dataUrl: null, note: 'Metadata tersimpan (>1,5 MB)' });
+      cb({ name: file.name, size: file.size, type: file.type, dataUrl: null, note: 'Metadata tersimpan (>1,5 MB)', oversized: true });
       return;
     }
     const reader = new FileReader();
@@ -1340,7 +1340,9 @@
               a.download = rec.doc.name;
               a.click();
             } else {
-              ui.toast('Dokumen terdaftar: ' + rec.doc.name);
+              ui.toast(rec.doc.oversized
+                ? 'Hanya metadata tersimpan — berkas melebihi 1,5 MB dan tidak dapat diunduh.'
+                : 'Dokumen terdaftar: ' + rec.doc.name, rec.doc.oversized ? 'error' : undefined);
             }
           });
         });
@@ -1441,6 +1443,9 @@
               note,
               simulated: false
             };
+            if (docObj && docObj.oversized) {
+              ui.toast('Berkas "' + docObj.name + '" melebihi 1,5 MB — hanya metadata yang tersimpan dan berkas tidak dapat diunduh.', 'error');
+            }
             if (docObj) payload.doc = docObj;
             if (isEdit) {
               P.state.updateMeasurement(existingRec.id, payload);
