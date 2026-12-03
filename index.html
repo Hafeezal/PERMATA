@@ -72,29 +72,37 @@
   <script>window.Chart || document.write('<script src="assets/chart.umd.min.js"><\/script>')</script>
 
   <!-- Skrip Sistem PERMATA
-       Dimuat berurutan. Mencoba file di folder utama dahulu, lalu folder js/ (jaga-jaga
-       jika file ter-upload di salah satu lokasi). -->
+       Dimuat berurutan dari folder utama. Tidak ada fallback ke salinan lama:
+       kegagalan memuat satu modul menampilkan error yang terlihat dan
+       menghentikan aplikasi, bukan merender versi setengah-jadi. -->
   <script>
     (function () {
-      var V = '20261129e';
+      var V = '20261203a';
       var files = ['data', 'proper-data', 'state', 'readiness', 'components', 'charts', 'navigation',
         'dashboard', 'proper', 'criteria', 'perca', 'iso14001', 'evidence-center', 'b3-inventory', 'monitoring', 'audit', 'ai-rag', 'predictive', 'motion', 'app'];
       var i = 0;
+      function fatal(name) {
+        console.error('PERMATA: gagal memuat ' + name + '.js');
+        var view = document.getElementById('view');
+        if (view) {
+          view.innerHTML =
+            '<div style="max-width:680px;margin:40px auto;padding:28px;background:#ffffff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,0.08);border-left:5px solid #e11d48;font-family:Inter,system-ui,sans-serif">' +
+            '<h3 style="color:#e11d48;margin:0 0 10px;font-size:18px">Gagal memuat modul ' + name + '.js</h3>' +
+            '<p style="color:#475569;line-height:1.6;font-size:14px;margin-bottom:14px">' +
+            'Berkas <code>' + name + '.js</code> tidak ditemukan atau gagal dimuat dari server. ' +
+            'Pastikan seluruh file di root repository ter-upload (bukan hanya <code>index.html</code> dan CSS), lalu muat ulang halaman.' +
+            '</p></div>';
+        }
+      }
       function next() {
         if (i >= files.length) return;
         var name = files[i++];
-        var paths = [name + '.js?v=' + V, 'js/' + name + '.js?v=' + V];
-        (function tryLoad(n) {
-          var s = document.createElement('script');
-          s.src = paths[n];
-          s.async = false;
-          s.onload = next;
-          s.onerror = function () {
-            if (n + 1 < paths.length) tryLoad(n + 1);
-            else { console.warn('PERMATA: gagal memuat ' + name + '.js'); next(); }
-          };
-          document.body.appendChild(s);
-        })(0);
+        var s = document.createElement('script');
+        s.src = name + '.js?v=' + V;
+        s.async = false;
+        s.onload = next;
+        s.onerror = function () { fatal(name); };
+        document.body.appendChild(s);
       }
       next();
     })();
@@ -129,14 +137,13 @@
                   <span style="font-weight:800">!</span> File JavaScript Belum Lengkap di Vercel / GitHub
                 </h3>
                 <p style="color:#475569;line-height:1.6;font-size:14px;margin-bottom:14px">
-                  Fitur dan menu aplikasi tidak dapat ditampilkan karena browser gagal memuat file JavaScript dari folder <strong><code>js/</code></strong>.
+                  Fitur dan menu aplikasi tidak dapat ditampilkan karena browser gagal memuat file JavaScript dari root repository.
                 </p>
                 <div style="background:#f8fafc;padding:14px 18px;border-radius:8px;font-size:13px;color:#334155;line-height:1.6">
                   <strong>Penyebab &amp; Cara Mengatasi:</strong>
                   <ol style="margin:8px 0 0;padding-left:20px">
                     <li>Buka repository GitHub Anda di <code>github.com</code>.</li>
-                    <li>Pastikan folder <strong><code>js</code></strong> dan folder <strong><code>assets</code></strong> ada di repository (bukan hanya file <code>index.html</code> dan <code>.css</code>).</li>
-                    <li>Jika folder <strong><code>js</code></strong> belum ada, silakan upload seluruh folder <strong><code>js</code></strong> beserta semua file di dalamnya ke GitHub.</li>
+                    <li>Pastikan semua file <code>*.js</code> ada di <strong>root repository</strong> (bukan hanya <code>index.html</code> dan <code>.css</code>).</li>
                     <li>Setelah dicommit ke GitHub, Vercel akan otomatis mengupdate websitenya secara langsung.</li>
                   </ol>
                 </div>
