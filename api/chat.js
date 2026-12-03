@@ -66,6 +66,57 @@ module.exports = async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+
+    // Mode judge untuk rag-eval harness (M7): menilai jawaban terhadap
+    // chunk yang dikirim, bukan menjawab pertanyaan user.
+    if (body.judge && typeof body.judge === 'object') {
+      const j = body.judge;
+      const question = String(j.question || '').slice(0, 2000);
+      const answer = String(j.answer || '').slice(0, 6000);
+      const jchunks = Array.isArray(j.chunks) ? j.chunks.slice(0, 8) : [];
+      if (!question || !answer) {
+        return res.status(400).json({ ok: false, reason: 'EMPTY_JUDGE', message: 'judge.question dan judge.answer wajib diisi.' });
+      }
+      const chunkText = jchunks.length
+        ? jchunks.map((c, i) => `[DOK-${i + 1}] ${c.title || ''} (${c.reference || ''})\n${c.snippet || ''}`).join('\n\n')
+        : '(tidak ada chunk)';
+      const judgeMessages = [
+        { role: 'system', content: 'Kamu adalah evaluator RAG yang ketat. Nilai tiga dimensi 0-100 dan jawab HANYA JSON valid tanpa teks lain: {"contextRelevance":n,"faithfulness":n,"answerRelevance":n,"reason":"<=140 karakter"}. contextRelevance: apakah chunk yang diambil relevan dengan pertanyaan. faithfulness: apakah tiap klaim regulasi/numerik dalam jawaban didukung oleh chunk (angka yang tidak ada di chunk = tidak faithful). answerRelevance: apakah jawaban benar-benar menjawab pertanyaan.' },
+        { role: 'user', content: `PERTANYAAN:\n${question}\n\nJAWABAN:\n${answer}\n\nCHUNK YANG DIKIRIM:\n${chunkText}` }
+      ];
+      let lastJudgeErr = null;
+      for (let i = 0; i < MODELS.length; i++) {
+        const result = await callGroq(apiKey, MODELS[i], judgeMessages);
+        if (result.ok) {
+          const raw = (result.data && result.data.choices && result.data.choices[0] &&
+            result.data.choices[0].message && result.data.choices[0].message.content)
+            ? String(result.data.choices[0].message.content).trim() : '';
+          const jm = raw.match(/\{[\s\S]*\}/);
+          if (jm) {
+            try {
+              const parsed = JSON.parse(jm[0]);
+              const num = v => { const n = Number(v); return isNaN(n) ? 0 : Math.max(0, Math.min(100, Math.round(n))); };
+              return res.status(200).json({
+                ok: true,
+                scores: {
+                  contextRelevance: num(parsed.contextRelevance),
+                  faithfulness: num(parsed.faithfulness),
+                  answerRelevance: num(parsed.answerRelevance)
+                },
+                reason: String(parsed.reason || '').slice(0, 200),
+                model: MODELS[i]
+              });
+            } catch (e) { lastJudgeErr = 'parse'; }
+          } else {
+            lastJudgeErr = 'no-json';
+          }
+        } else {
+          lastJudgeErr = (result.data && result.data.error && result.data.error.message) || ('HTTP ' + result.status);
+        }
+      }
+      return res.status(200).json({ ok: false, reason: 'JUDGE_ERROR', message: 'Judge gagal: ' + (lastJudgeErr || 'unknown') });
+    }
+
     const query = String(body.query || '').trim();
     if (!query) {
       return res.status(400).json({ ok: false, reason: 'EMPTY_QUERY', message: 'Pertanyaan tidak boleh kosong.' });
