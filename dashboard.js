@@ -7,7 +7,8 @@
 
   function render(ctx) {
     const scope = ctx.scope;
-    const snapshot = rd.properSnapshot(scope);
+    const snap = P.snapshot ? P.snapshot.build(scope) : null;
+    const snapshot = (snap && snap.proper) ? snap.proper : rd.properSnapshot(scope);
     const summary = data.obligationSummary(scope.period, scope.facility);
     const attention = data.attentionFor(scope.facility);
     const facilityName = data.facilityName(scope.facility);
@@ -15,17 +16,16 @@
     const rankLabel = snapshot.rank === 'Belum Ditetapkan' ? 'Belum Ditetapkan' : 'Peringkat ' + snapshot.rank;
     const overall = snapshot.overall;
 
-    // Hitung dinamis nilai PERCA, Status Pemantauan, dan Temuan
-    const percaIdx = P.percaCalc ? P.percaCalc.index() : 90;
-    const monSummary = P.monitoringCalc ? P.monitoringCalc.summary() : { total: 20, ok: 20, near: 0, over: 0 };
+    // Angka turunan dibaca dari snapshot tunggal (M1); fallback ke calc langsung
+    const percaIdx = (snap && snap.perca) ? snap.perca.index : (P.percaCalc ? P.percaCalc.index() : 90);
+    const monSummary = (snap && snap.monitoring) ? snap.monitoring.summary : (P.monitoringCalc ? P.monitoringCalc.summary() : { total: 20, ok: 20, near: 0, over: 0 });
+    const findingsRollup = (snap && snap.findings) || null;
     const findingsList = P.state ? P.state.findings() : [];
-    const openCount = findingsList.filter(f => f.status === 'open').length;
-    const procCount = findingsList.filter(f => f.status === 'in_process').length;
-    const closedCount = findingsList.filter(f => f.status === 'closed').length;
-    const todayRef = (P.data && P.data.TODAY) || null;
-    const overdueCount = (P.findings && todayRef)
-      ? findingsList.filter(f => P.findings.slaOf(f, todayRef) === 'overdue').length
-      : 0;
+    const openCount = findingsRollup ? findingsRollup.open : findingsList.filter(f => f.status === 'open').length;
+    const procCount = findingsRollup ? findingsRollup.inProcess : findingsList.filter(f => f.status === 'in_process').length;
+    const closedCount = findingsRollup ? findingsRollup.closed : findingsList.filter(f => f.status === 'closed').length;
+    const totalFindings = findingsRollup ? findingsRollup.total : findingsList.length;
+    const overdueCount = findingsRollup ? findingsRollup.overdue : 0;
 
     return `
       <div class="dash-stack">
@@ -64,7 +64,7 @@
             <div class="kpi-icon">${ui.icon('list-checks')}</div>
             <div class="kpi-main">
               <span class="kpi-label">Tracking Temuan</span>
-              <strong class="kpi-value">${findingsList.length} <span style="font-size:14px;font-weight:550;color:var(--slate)">Temuan</span></strong>
+              <strong class="kpi-value">${totalFindings} <span style="font-size:14px;font-weight:550;color:var(--slate)">Temuan</span></strong>
               <div class="kpi-note">
                 <span style="color:var(--red);font-weight:600">${openCount} OPEN</span> · 
                 <span style="color:var(--amber);font-weight:600">${procCount} PROCESS</span> · 
@@ -199,7 +199,7 @@
               <div class="panel-title">${ui.icon('alert-circle')}Perhatian & Tindak Lanjut Prioritas</div>
               <div class="panel-sub">Agenda pemenuhan bukti dan kewajiban terdekat pada cakupan fasilitas.</div>
             </div>
-            <a class="link-more" href="#/audit/tracking">Semua Temuan (${findingsList.length}) ${ui.icon('arrow-right')}</a>
+            <a class="link-more" href="#/audit/tracking">Semua Temuan (${totalFindings}) ${ui.icon('arrow-right')}</a>
           </div>
           <div class="attention-clean-list">
             ${attention.map(item => `
@@ -222,6 +222,7 @@
     const P = window.PERMATA;
     if (!P.charts || !P.charts.ready()) return;
     const scope = ctx.scope;
+    const snap = P.snapshot ? P.snapshot.build(scope) : null;
 
     // 1. Chart Donut PROPER
     const rankCanvas = root.querySelector('#rankDonut');
@@ -230,30 +231,28 @@
       P.charts.rankDonut(rankCanvas, rank);
     }
 
-    // 2. Chart PERCA (Dinamis dari P.percaCalc)
+    // 2. Chart PERCA (snapshot tunggal, fallback P.percaCalc)
     const percaCanvas = root.querySelector('#percaCanvas');
-    if (percaCanvas && P.percaCalc) {
-      const rows = P.percaCalc.rows();
-      const labels = rows.map(r => r.aspect.name);
-      const values = rows.map(r => r.score);
-      P.charts.percaChart(percaCanvas, labels, values);
+    const percaRows = (snap && snap.perca && snap.perca.rows) || (P.percaCalc ? P.percaCalc.rows() : null);
+    if (percaCanvas && percaRows) {
+      P.charts.percaChart(percaCanvas, percaRows.map(r => r.aspect.name), percaRows.map(r => r.score));
     }
 
-    // 3. Chart ISO 14001:2015 (Dinamis dari P.iso14001Calc)
+    // 3. Chart ISO 14001:2015 (snapshot tunggal, fallback P.iso14001Calc)
     const isoCanvas = root.querySelector('#isoCanvas');
+    const isoRows = (snap && snap.iso14001 && snap.iso14001.rows) || (P.iso14001Calc ? P.iso14001Calc.rows() : null);
     if (isoCanvas) {
-      if (P.iso14001Calc) {
-        const rows = P.iso14001Calc.rows();
-        P.charts.iso14001Chart(isoCanvas, rows.map(r => r.clause.code + ' ' + r.clause.name.split(' ')[0]), rows.map(r => r.score));
+      if (isoRows) {
+        P.charts.iso14001Chart(isoCanvas, isoRows.map(r => r.clause.code + ' ' + r.clause.name.split(' ')[0]), isoRows.map(r => r.score));
       } else {
         P.charts.iso14001Chart(isoCanvas);
       }
     }
 
-    // 4. Chart Lingkungan Kerja Terakhir (Dinamis dari P.monitoringCalc)
+    // 4. Chart Lingkungan Kerja Terakhir (snapshot tunggal, fallback P.monitoringCalc)
     const envWorkCanvas = root.querySelector('#envWorkCanvas');
-    if (envWorkCanvas && P.monitoringCalc) {
-      const catSums = P.monitoringCalc.categorySummary();
+    const catSums = (snap && snap.monitoring && snap.monitoring.categorySummary) || (P.monitoringCalc ? P.monitoringCalc.categorySummary() : null);
+    if (envWorkCanvas && catSums) {
       const labels = catSums.map(c => c.label);
       const values = catSums.map(c => Math.min(100, c.pct));
       P.charts.envWorkEnvChart(envWorkCanvas, labels, values);

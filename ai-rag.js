@@ -263,6 +263,16 @@
       period: scope.period
     };
     try {
+      if (P.snapshot) {
+        const s = P.snapshot.build(scope);
+        if (s.proper) snap.properOverall = s.proper.overall;
+        if (s.perca) snap.percaIndex = s.perca.index;
+        if (s.iso14001) snap.isoIndex = s.iso14001.index;
+        if (s.findings) snap.openFindings = s.findings.open;
+        if (s.b3) snap.b3Alerts = s.b3.nearCount + s.b3.overdueCount;
+        if (s.monitoring) snap.overParams = (s.monitoring.overParams || []).slice();
+        return snap;
+      }
       if (P.readiness) snap.properOverall = P.readiness.properSnapshot(scope).overall;
       if (P.percaCalc) snap.percaIndex = P.percaCalc.index();
       if (P.iso14001Calc) snap.isoIndex = P.iso14001Calc.index();

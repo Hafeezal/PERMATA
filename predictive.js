@@ -19,30 +19,44 @@
     return Math.round((b - a) / 86400000);
   }
 
-  function liveSignals() {
+  function liveSignals(scope) {
+    const snap = P.snapshot ? P.snapshot.build(scope) : null;
+    if (snap) {
+      const mon = snap.monitoring || {};
+      const b3 = snap.b3 || {};
+      const fr = snap.findings || {};
+      return {
+        openFindings: fr.open || 0,
+        overParams: (mon.overParams || []).map(name => ({ name })),
+        b3Sum: { nearCount: b3.nearCount || 0, overdueCount: b3.overdueCount || 0, alerts: b3.alerts || [] }
+      };
+    }
     const findings = P.state ? P.state.findings() : [];
-    const openFindings = findings.filter(f => f.status === 'open');
     const overParams = P.monitoringCalc
       ? P.monitoringCalc.params.filter(p => P.monitoringCalc.status(p).key === 'over')
       : [];
     const b3Sum = P.b3Inventory ? P.b3Inventory.summary() : { nearCount: 0, overdueCount: 0, alerts: [] };
-    return { findings, openFindings, overParams, b3Sum };
+    return { openFindings: findings.filter(f => f.status === 'open').length, overParams, b3Sum };
   }
 
   /* ---------------- 1. TAB PROPER ---------------- */
   function renderProperTab(ctx) {
     const scope = ctx.scope;
     const daysLeft = daysDiff(todayDate, properAuditDate);
-    const sig = liveSignals();
-    const snap = P.readiness ? P.readiness.properSnapshot(scope) : {
+    const sig = liveSignals(ctx.scope);
+    const appSnap = P.snapshot ? P.snapshot.build(scope) : null;
+    const snap = (appSnap && appSnap.proper) ? appSnap.proper : (P.readiness ? P.readiness.properSnapshot(scope) : {
       overall: 85, compliance: { score: 88, target: 95 }, beyond: { score: 72, target: 75 }
-    };
+    });
 
-    const compRows = P.readiness ? P.readiness.criteriaRows('compliance', scope) : [];
-    const beyondRows = P.readiness ? P.readiness.criteriaRows('beyond', scope) : [];
+    const snapRows = appSnap && appSnap.proper && appSnap.proper.criteriaRows;
+    const compRows = snapRows ? snapRows.compliance : (P.readiness ? P.readiness.criteriaRows('compliance', scope) : []);
+    const beyondRows = snapRows ? snapRows.beyond : (P.readiness ? P.readiness.criteriaRows('beyond', scope) : []);
     const allRows = compRows.concat(beyondRows);
-    const evProper = P.state && P.state.evidenceRecords
-      ? P.state.evidenceRecords().filter(r => r.program === 'PROPER') : [];
+    const evProper = appSnap && appSnap.evidence
+      ? appSnap.evidence.byProgram.PROPER
+      : (P.state && P.state.evidenceRecords
+        ? P.state.evidenceRecords().filter(r => r.program === 'PROPER').length : 0);
 
     // Logika prediksi peringkat berbasis data aktual + sisa waktu menuju audit
     const hasCriticalBlocker = sig.b3Sum.overdueCount > 0 || sig.overParams.length >= 2 || snap.compliance.score < 70;
@@ -56,7 +70,7 @@
       nextTarget = 'Biru';
       rankColor = '#D9534F';
       rationale = `Dengan sisa waktu ${Math.max(0, daysLeft)} hari menuju audit pemerintah, terdapat penghambat kritis (limbah B3 terlambat atau pelampauan baku mutu) yang berisiko menggugurkan ketaatan.`;
-    } else if (snap.compliance.score >= 95 && snap.beyond.score >= 85 && sig.openFindings.length <= 1 && sig.b3Sum.overdueCount === 0 && sig.overParams.length === 0) {
+    } else if (snap.compliance.score >= 95 && snap.beyond.score >= 85 && sig.openFindings <= 1 && sig.b3Sum.overdueCount === 0 && sig.overParams.length === 0) {
       predicted = 'Emas';
       nextTarget = 'Pertahankan Emas';
       rankColor = '#D4A72C';
@@ -104,8 +118,8 @@
           <div class="pa-meta-chips">
             <span class="badge badge--green">Ketaatan: ${snap.compliance.score}%</span>
             <span class="badge badge--blue">Beyond Compliance: ${snap.beyond.score}%</span>
-            <span class="badge badge--gray">Evidence PROPER: ${evProper.length} rekaman</span>
-            <span class="badge ${sig.openFindings.length ? 'badge--red' : 'badge--green'}">Temuan OPEN: ${sig.openFindings.length}</span>
+            <span class="badge badge--gray">Evidence PROPER: ${evProper} rekaman</span>
+            <span class="badge ${sig.openFindings ? 'badge--red' : 'badge--green'}">Temuan OPEN: ${sig.openFindings}</span>
             ${sig.b3Sum.overdueCount ? `<span class="badge badge--red">Limbah B3 Terlambat: ${sig.b3Sum.overdueCount} batch</span>` : ''}
           </div>
         </div>
@@ -155,15 +169,15 @@
                 </div>
                 <a class="btn btn--soft btn--sm" href="#/monitoring">Lihat</a>
               </div>`).join('')}
-            ${sig.openFindings.length ? `
+            ${sig.openFindings ? `
               <div class="pa-list-item is-warn">
                 <div>
-                  <strong>${sig.openFindings.length} Temuan Lingkungan Masih Berstatus OPEN</strong>
+                  <strong>${sig.openFindings} Temuan Lingkungan Masih Berstatus OPEN</strong>
                   <span>Tutup temuan di Tracking Temuan agar tidak menjadi catatan auditor.</span>
                 </div>
                 <a class="btn btn--soft btn--sm" href="#/audit/tracking">Tutup</a>
               </div>` : ''}
-            ${!sig.b3Sum.overdueCount && !sig.overParams.length && !sig.openFindings.length ? `
+            ${!sig.b3Sum.overdueCount && !sig.overParams.length && !sig.openFindings ? `
               <div class="pa-list-item is-good">
                 <div><strong>Tidak ada penghambat kritis</strong><span>Seluruh parameter pemantauan, limbah B3, dan temuan terkendali.</span></div>
               </div>` : ''}
@@ -205,13 +219,17 @@
   }
 
   /* ---------------- 2. TAB PERCA ---------------- */
-  function renderPercaTab() {
+  function renderPercaTab(ctx) {
     const daysLeft = daysDiff(todayDate, percaAuditDate);
-    const rows = P.percaCalc ? P.percaCalc.rows() : [];
-    const idx = P.percaCalc ? P.percaCalc.index() : 80;
-    const target = P.percaCalc ? P.percaCalc.TARGET : 90;
-    const evPerca = P.state && P.state.evidenceRecords
-      ? P.state.evidenceRecords().filter(r => r.program === 'PERCA') : [];
+    const appSnap = P.snapshot ? P.snapshot.build(ctx.scope) : null;
+    const percaSnap = appSnap && appSnap.perca;
+    const rows = percaSnap ? percaSnap.rows : (P.percaCalc ? P.percaCalc.rows() : []);
+    const idx = percaSnap ? percaSnap.index : (P.percaCalc ? P.percaCalc.index() : 80);
+    const target = percaSnap ? percaSnap.target : (P.percaCalc ? P.percaCalc.TARGET : 90);
+    const evPerca = appSnap && appSnap.evidence
+      ? appSnap.evidence.byProgram.PERCA
+      : (P.state && P.state.evidenceRecords
+        ? P.state.evidenceRecords().filter(r => r.program === 'PERCA').length : 0);
 
     const grade = idx >= 90 ? 'Utama (Memenuhi Target ≥ 90%)' : idx >= 80 ? 'Madya (Mendekati Target)' : 'Perlu Percepatan';
     const color = idx >= 90 ? '#087B50' : idx >= 80 ? '#2563EB' : '#D9534F';
@@ -240,7 +258,7 @@
             : `Seluruh 5 aspek PERCA telah memenuhi target internal ${target}%. Pertahankan konsistensi evidence.`}</p>
           <div class="pa-meta-chips">
             <span class="badge badge--green">Aspek ≥ Target: ${strong.length}/${rows.length}</span>
-            <span class="badge badge--blue">Evidence PERCA: ${evPerca.length} rekaman</span>
+            <span class="badge badge--blue">Evidence PERCA: ${evPerca} rekaman</span>
           </div>
         </div>
         <div class="pa-rank-orb pa-orb--${idx >= 90 ? 'hijau' : idx >= 80 ? 'biru' : 'merah'}">
@@ -283,21 +301,25 @@
   }
 
   /* ---------------- 3. TAB ISO 14001 (TANPA AUDIT WAJIB PEMERINTAH) ---------------- */
-  function renderIsoTab() {
-    const rows = P.iso14001Calc ? P.iso14001Calc.rows() : [];
-    const idx = P.iso14001Calc ? P.iso14001Calc.index() : 92;
-    const target = P.iso14001Calc ? P.iso14001Calc.TARGET : 90;
-    const sig = liveSignals();
-    const evIso = P.state && P.state.evidenceRecords
-      ? P.state.evidenceRecords().filter(r => r.program === 'ISO14001') : [];
+  function renderIsoTab(ctx) {
+    const appSnap = P.snapshot ? P.snapshot.build(ctx.scope) : null;
+    const isoSnap = appSnap && appSnap.iso14001;
+    const rows = isoSnap ? isoSnap.rows : (P.iso14001Calc ? P.iso14001Calc.rows() : []);
+    const idx = isoSnap ? isoSnap.index : (P.iso14001Calc ? P.iso14001Calc.index() : 92);
+    const target = isoSnap ? isoSnap.target : (P.iso14001Calc ? P.iso14001Calc.TARGET : 90);
+    const sig = liveSignals(ctx.scope);
+    const evIso = appSnap && appSnap.evidence
+      ? appSnap.evidence.byProgram.ISO14001
+      : (P.state && P.state.evidenceRecords
+        ? P.state.evidenceRecords().filter(r => r.program === 'ISO14001' || r.program === 'ISO 14001').length : 0);
 
     const weakClauses = rows.filter(r => {
       const evCnt = P.state && P.state.evidenceForCriterion ? P.state.evidenceForCriterion('ISO14001', r.clause.id).length : 0;
       return r.score < 95 || evCnt === 0;
     }).sort((a, b) => a.score - b.score);
 
-    const readyLabel = idx >= 92 && sig.openFindings.length === 0 ? 'Siap Mengajukan Audit Sertifikasi' : 'Perlu Penguatan Sebelum Pengajuan Audit';
-    const color = idx >= 92 && sig.openFindings.length === 0 ? '#087B50' : '#E39B2D';
+    const readyLabel = idx >= 92 && sig.openFindings === 0 ? 'Siap Mengajukan Audit Sertifikasi' : 'Perlu Penguatan Sebelum Pengajuan Audit';
+    const color = idx >= 92 && sig.openFindings === 0 ? '#087B50' : '#E39B2D';
 
     return `
       <div class="pa-date-bar" style="background:#FAFDFB">
@@ -311,14 +333,14 @@
         <div class="pa-hero-left">
           <span class="pa-eyebrow">ASESMEN KESIAPAN SERTIFIKASI · ISO 14001:2015</span>
           <h2>Kesiapan SML Saat Ini: <span style="color:${color}">${idx}%</span> — ${readyLabel}</h2>
-          <p>Berdasarkan 7 klausul (K-4 s.d. K-10), ${evIso.length} rekaman bukti di Evidence Center ISO 14001, dan ${sig.openFindings.length} temuan audit berstatus OPEN, terdapat <strong>${weakClauses.length} klausul</strong> yang disarankan untuk dimaksimalkan terlebih dahulu sebelum mengajukan audit eksternal.</p>
+          <p>Berdasarkan 7 klausul (K-4 s.d. K-10), ${evIso} rekaman bukti di Evidence Center ISO 14001, dan ${sig.openFindings} temuan audit berstatus OPEN, terdapat <strong>${weakClauses.length} klausul</strong> yang disarankan untuk dimaksimalkan terlebih dahulu sebelum mengajukan audit eksternal.</p>
           <div class="pa-meta-chips">
             <span class="badge badge--green">Rata-rata Klausul: ${idx}%</span>
-            <span class="badge badge--blue">Evidence ISO 14001: ${evIso.length} rekaman</span>
-            <span class="badge ${sig.openFindings.length ? 'badge--amber' : 'badge--green'}">Temuan OPEN: ${sig.openFindings.length}</span>
+            <span class="badge badge--blue">Evidence ISO 14001: ${evIso} rekaman</span>
+            <span class="badge ${sig.openFindings ? 'badge--amber' : 'badge--green'}">Temuan OPEN: ${sig.openFindings}</span>
           </div>
         </div>
-        <div class="pa-rank-orb pa-orb--${idx >= 92 && sig.openFindings.length === 0 ? 'hijau' : 'emas'}">
+        <div class="pa-rank-orb pa-orb--${idx >= 92 && sig.openFindings === 0 ? 'hijau' : 'emas'}">
           <span>ISO 14001</span>
           <strong>${idx}%</strong>
           <small>Klausul 4–10</small>
