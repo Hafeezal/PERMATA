@@ -227,10 +227,8 @@
       /* Pastikan seed kategori udara & sampah ikut tersedia bagi user lama */
       const cur = P.state.evidenceRecords();
       const missing = SEED_RECORDS.filter(s => !cur.some(x => x.id === s.id));
-      if (missing.length) {
-        const stObj = P.state.get();
-        stObj.evidenceRecords = cur.concat(missing);
-        try { global.localStorage.setItem('permata.state.v1', JSON.stringify(stObj)); } catch (e) {}
+      if (missing.length && P.state.upsertEvidenceRecords) {
+        P.state.upsertEvidenceRecords(missing);
       }
     }
   }
@@ -387,6 +385,34 @@
   }
 
   /* ---------------- MODAL GALERI FOTO (DENGAN ZOOM) ---------------- */
+  /* URL berkas tampilan: dataUrl warisan atau objectURL blob (M4). */
+  function furl(f) {
+    return (P.evidence && P.evidence.fileUrl) ? P.evidence.fileUrl(f) : ((f && f.dataUrl) || '');
+  }
+
+  function blobKind(f) {
+    return (P.evidence && P.evidence.kindOf) ? P.evidence.kindOf(f && f.type, f && f.name) : 'other';
+  }
+
+  /* Setelah modal terbuka, hangatkan objectURL blob lalu tambal
+   * placeholder [data-blob] dengan <img>/<iframe> yang sesuai. */
+  function warmModalBlobs(root, rec) {
+    if (!P.evidence || !P.evidence.warmRecordUrls || !P.repository) return;
+    P.evidence.warmRecordUrls(rec, P.repository, added => {
+      if (!added) return;
+      root.querySelectorAll('[data-blob]').forEach(el => {
+        if (el.querySelector('img,iframe')) return;
+        const id = el.getAttribute('data-blob');
+        const u = P.evidence.fileUrl({ blobId: id });
+        if (!u) return;
+        const kind = el.getAttribute('data-blob-kind') || 'image';
+        el.innerHTML = kind === 'pdf'
+          ? `<iframe src="${u}" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:8px"></iframe>`
+          : `<img src="${u}" alt="">`;
+      });
+    });
+  }
+
   function openPhotosModal(recordId) {
     ensureInit();
     const rec = P.state.evidenceRecords().find(x => x.id === recordId);
@@ -405,10 +431,10 @@
         <div class="evc-gallery-grid">
           ${photos.map((ph, idx) => `
             <div class="evc-photo-card" data-zoom-idx="${idx}">
-              <div class="evc-photo-thumb">
-                ${ph.dataUrl
-                  ? `<img src="${ph.dataUrl}" alt="${ui.escapeHtml(ph.name)}">`
-                  : `<div style="text-align:center;color:var(--forest);padding:12px">${ui.icon('image')}<div style="font-size:11px;margin-top:6px;color:var(--slate)">${ph.metadataOnly ? 'Tidak tersimpan (metadata saja)' : 'Pratinjau simulasi'}</div></div>`}
+              <div class="evc-photo-thumb"${ph.blobId ? ` data-blob="${ph.blobId}" data-blob-kind="image"` : ''}>
+                ${furl(ph)
+                  ? `<img src="${furl(ph)}" alt="${ui.escapeHtml(ph.name)}">`
+                  : `<div style="text-align:center;color:var(--forest);padding:12px">${ui.icon('image')}<div style="font-size:11px;margin-top:6px;color:var(--slate)">${ph.blobId ? 'Memuat…' : (ph.metadataOnly ? 'Tidak tersimpan (metadata saja)' : 'Pratinjau simulasi')}</div></div>`}
               </div>
               <div class="evc-photo-cap" title="${ui.escapeHtml(ph.name)}">${ui.escapeHtml(ph.name)}</div>
             </div>`).join('')}
@@ -416,18 +442,20 @@
         <p class="tiny muted" style="margin-top:10px">Klik foto untuk memperbesar tampilan.</p>`,
       footer: `<button class="btn btn--primary" data-modal-close type="button">Tutup</button>`,
       onMount: overlay => {
+        warmModalBlobs(overlay, rec);
         overlay.querySelectorAll('[data-zoom-idx]').forEach(card => {
           card.addEventListener('click', () => {
             const ph = photos[Number(card.getAttribute('data-zoom-idx'))];
             if (!ph) return;
+            const phUrl = furl(ph);
             ui.modal({
               title: ph.name,
               subtitle: `${ph.format || fileExt(ph.name)} · ${formatSize(ph.size)}`,
               size: 'lg',
-              body: ph.dataUrl
-                ? `<div class="evc-zoom-box"><img src="${ph.dataUrl}" alt="${ui.escapeHtml(ph.name)}"></div>`
-                : `<div style="padding:36px;text-align:center;background:var(--bg);border-radius:12px">${ui.icon('image')}<p style="margin-top:10px;font-weight:600">${ui.escapeHtml(ph.name)}</p><p class="tiny muted">${ph.metadataOnly ? 'Berkas tidak tersimpan — melebihi batas ukuran 1,2 MB, hanya metadata yang dicatat.' : 'Berkas foto simulasi. Unggah foto asli melalui tombol Edit untuk melihat pratinjau penuh.'}</p></div>`,
-              footer: `${ph.dataUrl ? `<a class="btn btn--ghost" href="${ph.dataUrl}" download="${ui.escapeHtml(ph.name)}">${ui.icon('download')} Unduh Foto</a>` : ''}
+              body: phUrl
+                ? `<div class="evc-zoom-box"><img src="${phUrl}" alt="${ui.escapeHtml(ph.name)}"></div>`
+                : `<div style="padding:36px;text-align:center;background:var(--bg);border-radius:12px">${ui.icon('image')}<p style="margin-top:10px;font-weight:600">${ui.escapeHtml(ph.name)}</p><p class="tiny muted">${ph.blobId ? 'Berkas sedang dimuat dari penyimpanan blob…' : (ph.metadataOnly ? 'Berkas tidak tersimpan — hanya metadata yang dicatat.' : 'Berkas foto simulasi. Unggah foto asli melalui tombol Edit untuk melihat pratinjau penuh.')}</p></div>`,
+              footer: `${phUrl ? `<a class="btn btn--ghost" href="${phUrl}" download="${ui.escapeHtml(ph.name)}">${ui.icon('download')} Unduh Foto</a>` : ''}
                        <button class="btn btn--primary" data-modal-close type="button">Tutup</button>`
             });
           });
@@ -472,25 +500,29 @@
         </div>`,
       footer: `<button class="btn btn--primary" data-modal-close type="button">Tutup</button>`,
       onMount: overlay => {
+        warmModalBlobs(overlay, rec);
         overlay.querySelectorAll('[data-doc-prev]').forEach(btn => {
           btn.addEventListener('click', () => {
             const d = docs[Number(btn.getAttribute('data-doc-prev'))];
             if (!d) return;
-            if (d.dataUrl && String(d.dataUrl).startsWith('data:application/pdf')) {
+            const dUrl = furl(d);
+            const isPdf = blobKind(d) === 'pdf';
+            const isImg = blobKind(d) === 'image';
+            if (dUrl && isPdf) {
               ui.modal({
                 title: d.name,
                 subtitle: 'Pratinjau Dokumen PDF',
                 size: 'lg',
-                body: `<iframe src="${d.dataUrl}" style="width:100%;height:65vh;border:1px solid var(--line);border-radius:8px"></iframe>`,
-                footer: `<a class="btn btn--ghost" href="${d.dataUrl}" download="${ui.escapeHtml(d.name)}">${ui.icon('download')} Unduh</a>
+                body: `<iframe src="${dUrl}" style="width:100%;height:65vh;border:1px solid var(--line);border-radius:8px"></iframe>`,
+                footer: `<a class="btn btn--ghost" href="${dUrl}" download="${ui.escapeHtml(d.name)}">${ui.icon('download')} Unduh</a>
                          <button class="btn btn--primary" data-modal-close type="button">Tutup</button>`
               });
-            } else if (d.dataUrl && String(d.dataUrl).startsWith('data:image/')) {
+            } else if (dUrl && isImg) {
               ui.modal({
                 title: d.name,
                 subtitle: 'Pratinjau Gambar',
                 size: 'lg',
-                body: `<div class="evc-zoom-box"><img src="${d.dataUrl}" alt="${ui.escapeHtml(d.name)}"></div>`,
+                body: `<div class="evc-zoom-box"><img src="${dUrl}" alt="${ui.escapeHtml(d.name)}"></div>`,
                 footer: `<button class="btn btn--primary" data-modal-close type="button">Tutup</button>`
               });
             } else {
@@ -501,7 +533,7 @@
                 body: `<div style="padding:24px;text-align:center;background:var(--bg);border-radius:12px">
                   ${ui.icon('file-text')}
                   <p style="margin-top:8px;font-weight:700">${ui.escapeHtml(d.name)}</p>
-                  <p class="tiny muted" style="margin-top:4px">${d.dataUrl ? 'Format ini dapat langsung diunduh untuk dibuka di aplikasi terkait.' : 'Dokumen contoh pada mode simulasi.'}</p>
+                  <p class="tiny muted" style="margin-top:4px">${dUrl ? 'Format ini dapat langsung diunduh untuk dibuka di aplikasi terkait.' : 'Dokumen contoh pada mode simulasi.'}</p>
                 </div>`,
                 footer: `<button class="btn btn--primary" data-modal-close type="button">Tutup</button>`
               });
@@ -513,9 +545,10 @@
           btn.addEventListener('click', () => {
             const d = docs[Number(btn.getAttribute('data-doc-dl'))];
             if (!d) return;
-            if (d.dataUrl) {
+            const dUrl = furl(d);
+            if (dUrl) {
               const a = document.createElement('a');
-              a.href = d.dataUrl;
+              a.href = dUrl;
               a.download = d.name;
               a.click();
             } else {
@@ -718,34 +751,20 @@
         renderFileLists();
 
         function ingestFiles(fileList, targetArr) {
-          Array.from(fileList || []).forEach(file => {
-            const dup = targetArr.some(x => x.name === file.name && x.size === file.size);
-            if (dup) {
-              ui.toast(`File "${file.name}" sudah ada dalam daftar.`, 'error');
-              return;
-            }
-            const entry = {
-              id: 'f-' + Date.now().toString(36) + Math.floor(Math.random() * 999),
-              name: file.name,
-              format: fileExt(file.name),
-              size: file.size,
-              uploadedAt: new Date().toISOString().slice(0, 10),
-              dataUrl: null
-            };
-            if (file.size <= 1200000) {
-              const reader = new FileReader();
-              reader.onload = () => {
-                entry.dataUrl = reader.result;
-                renderFileLists();
-              };
-              reader.readAsDataURL(file);
-            } else {
-              entry.metadataOnly = true;
-              ui.toast(`File "${file.name}" melebihi 1,2 MB — hanya metadata yang tersimpan; berkas tidak dapat ditampilkan atau diunduh.`, 'error');
-            }
-            targetArr.push(entry);
+          const files = Array.from(fileList || []);
+          if (!files.length) return;
+          const known = new Set(targetArr.map(x => x.name + '|' + x.size));
+          const fresh = files.filter(f => !known.has(f.name + '|' + f.size));
+          files.filter(f => known.has(f.name + '|' + f.size)).forEach(f => {
+            ui.toast(`File "${f.name}" sudah ada dalam daftar.`, 'error');
           });
-          renderFileLists();
+          if (!fresh.length) return;
+          // M4: validasi MIME/ukuran + simpan bytes ke blob store repository.
+          P.evidence.ingestFiles(fresh, P.repository).then(res => {
+            res.rejected.forEach(r => ui.toast(`File "${r.name}" ditolak: ${r.reason}`, 'error'));
+            res.accepted.forEach(entry => targetArr.push(entry));
+            renderFileLists();
+          });
         }
 
         overlay.querySelector('#evcPhotoInput').addEventListener('change', e => {
@@ -839,6 +858,10 @@
       btn.addEventListener('click', e => {
         e.stopPropagation();
         if (!global.confirm('Hapus bentuk penerapan beserta seluruh referensi file yang terhubung?')) return;
+        const rec = P.state.evidenceRecords().find(x => x.id === btn.getAttribute('data-evc-del'));
+        if (rec && P.evidence && P.evidence.deleteRecordBlobs) {
+          P.evidence.deleteRecordBlobs(rec, P.repository);
+        }
         P.state.deleteEvidenceRecord(btn.getAttribute('data-evc-del'));
         ui.toast('Data penerapan dan referensi dokumen dihapus.');
       });

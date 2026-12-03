@@ -1,7 +1,8 @@
 /* PERMATA - state aplikasi & penyimpanan lokal */
 (function (global) {
   const P = global.PERMATA = global.PERMATA || {};
-  const KEY = 'permata.state.v1';
+  const KEY = 'permata.state.v2';      // dokumen state saat ini (via repository 'state')
+  const LEGACY_KEY = 'permata.state.v1'; // sumber migrasi one-way, tidak pernah ditulis lagi
 
   function defaultState() {
     return {
@@ -87,26 +88,52 @@
 
   function load() {
     try {
-      const raw = global.localStorage.getItem(KEY);
-      if (!raw) return defaultState();
-      const parsed = JSON.parse(raw);
+      let parsed = null;
+      let migrated = false;
+      // 1) repository 'state' (adapter local -> localStorage 'permata.repo.state')
+      if (P.repository && P.repository.get) parsed = P.repository.get('state');
+      // 2) fallback key v2 langsung (bila repository belum siap)
+      if (!parsed && global.localStorage) {
+        const raw2 = global.localStorage.getItem(KEY);
+        if (raw2) parsed = JSON.parse(raw2);
+      }
+      // 3) migrasi one-way dari v1 — v1 tidak pernah ditulis ulang
+      if (!parsed && global.localStorage) {
+        const raw1 = global.localStorage.getItem(LEGACY_KEY);
+        if (raw1) { parsed = JSON.parse(raw1); migrated = true; }
+      }
+      if (!parsed) return defaultState();
       const merged = Object.assign(defaultState(), parsed);
       const dft = defaultState();
       merged.settings = Object.assign({}, dft.settings, parsed.settings || {});
       const validFacilities = ['all', 'tbbm-a', 'tbbm-b', 'tbbm-c', 'tbbm-d'];
       if (validFacilities.indexOf(merged.facility) < 0) merged.facility = 'tbbm-a';
+      if (migrated) writeDoc(merged); // segarkan ke store v2; v1 dibiarkan utuh
       return merged;
     } catch (err) {
       return defaultState();
     }
   }
 
-  function persist() {
+  function writeDoc(doc) {
     try {
-      global.localStorage.setItem(KEY, JSON.stringify(state));
+      if (P.repository && P.repository.set) {
+        if (P.repository.set('state', doc)) return;
+      }
+      global.localStorage.setItem(KEY, JSON.stringify(doc));
     } catch (err) {
       /* penyimpanan tidak tersedia (mode privat) - state tetap berjalan di memori */
     }
+  }
+
+  function persist() {
+    writeDoc(state);
+  }
+
+  /* Dipanggil modul yang memutasi objek dari get() secara langsung
+   * (mis. seed evidence/monitoring) agar perubahan ikut tersimpan. */
+  function commit() {
+    persist();
   }
 
   function emit(reason) {
@@ -419,7 +446,23 @@
   }
 
   function evidenceForCriterion(program, criterionId) {
-    return evidenceRecords().filter(r => r.program === program && r.criterionId === criterionId);
+    return evidenceRecords().filter(r =>
+      (r.program === program && r.criterionId === criterionId) ||
+      (Array.isArray(r.links) && r.links.some(l => l && l.program === program && l.criterionId === criterionId))
+    );
+  }
+
+  /* Upsert massal by id — untuk seed & migrasi; satu emit di akhir. */
+  function upsertEvidenceRecords(list) {
+    if (!Array.isArray(state.evidenceRecords)) state.evidenceRecords = [];
+    (list || []).forEach(rec => {
+      if (!rec || !rec.id) return;
+      const idx = state.evidenceRecords.findIndex(x => x.id === rec.id);
+      if (idx >= 0) state.evidenceRecords[idx] = Object.assign({}, state.evidenceRecords[idx], rec);
+      else state.evidenceRecords.unshift(Object.assign({}, rec));
+    });
+    persist();
+    emit('evidenceCenter');
   }
 
   function addEvidenceRecord(rec) {
@@ -507,6 +550,7 @@
     addFinding,
     setFindingStatus,
     findings,
+    commit,
     addImplementation,
     implementationsFor,
     addMeasurement,
@@ -526,6 +570,7 @@
     ensureEvidenceSeed,
     evidenceRecords,
     evidenceForCriterion,
+    upsertEvidenceRecords,
     addEvidenceRecord,
     updateEvidenceRecord,
     deleteEvidenceRecord,

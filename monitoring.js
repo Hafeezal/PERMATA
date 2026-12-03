@@ -448,7 +448,8 @@
         const cleaned = cur.filter(m => legacyIds.indexOf(m.id) < 0);
         const maSeeds = SEED_MEASUREMENTS.filter(m => String(m.id).indexOf('ms-ma-') === 0);
         stateObj.measurements = maSeeds.concat(cleaned);
-        try { global.localStorage.setItem('permata.state.v1', JSON.stringify(stateObj)); } catch (e) {}
+        if (P.state.commit) P.state.commit();
+        else { try { global.localStorage.setItem('permata.state.v1', JSON.stringify(stateObj)); } catch (e) {} }
       }
     }
     if (P.state && P.state.ensureB3Seed) {
