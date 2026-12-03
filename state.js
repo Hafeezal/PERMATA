@@ -35,6 +35,9 @@
         photo: { name: 'limbah-b3-gudang.jpg', size: 2145000, type: 'image/jpeg' },
         status: 'in_process',
         reporter: 'Rizky Anggara',
+        pic: 'Dimas Prakoso',
+        due: '2026-07-05',
+        blocksCompliance: true,
         followups: [
           { note: 'Menyusun jadwal pemindahan drum ke gudang tertutup dan pengadaan atap darurat.', at: '24 Jun 2026, 09.15', by: 'Rizky Anggara' }
         ]
@@ -49,6 +52,9 @@
         photo: { name: 'drainase-d4.jpg', size: 1832000, type: 'image/jpeg' },
         status: 'open',
         reporter: 'Siti Rahmawati',
+        pic: 'Sari Wulandari',
+        due: '2026-06-30',
+        blocksCompliance: true,
         followups: []
       },
       {
@@ -61,6 +67,9 @@
         photo: { name: 'lampu-emergency-t102.jpg', size: 1568000, type: 'image/jpeg' },
         status: 'closed',
         reporter: 'Rizky Anggara',
+        pic: 'Andi Kurniawan',
+        due: '2026-06-23',
+        blocksCompliance: false,
         followups: [
           { note: 'Penggantian fitting lampu emergency dan uji fungsi ulang.', at: '23 Jun 2026, 10.40', by: 'Rizky Anggara' },
           { note: 'Tindak lanjut selesai dan tervalidasi', at: '24 Jun 2026, 08.05', by: 'Rizky Anggara' }
@@ -239,11 +248,16 @@
 
   function setFindingStatus(id, status, note) {
     const f = state.findings.find(x => x.id === id);
-    if (!f) return;
-    f.status = status;
-    f.followups.unshift({ note: note || '', at: '24 Jun 2026, ' + nowClock(), by: P.data.profile.name });
+    if (!f) return false;
+    const next = P.findings
+      ? P.findings.transition(f, status, { by: P.data.profile.name, note: note || '', at: '24 Jun 2026, ' + nowClock() })
+      : null;
+    if (!next) return false;
+    f.status = next.status;
+    f.followups = next.followups;
     addLog(status === 'closed' ? 'menutup temuan' : 'memperbarui tindak lanjut temuan', f.title);
     emit('finding');
+    return true;
   }
 
   function findings() {

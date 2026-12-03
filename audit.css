@@ -801,6 +801,22 @@
 .sev-pill--mayor { background: var(--amber-soft); color: #B45309; }
 .sev-pill--minor { background: var(--blue-soft); color: var(--blue); }
 
+.prio-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--pill);
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-left: 6px;
+  letter-spacing: 0.02em;
+}
+
+.prio-pill--kritis { background: #FDECEC; color: #C0443F; }
+.prio-pill--tinggi { background: var(--amber-soft); color: #B45309; }
+.prio-pill--sedang { background: var(--blue-soft); color: var(--blue); }
+.prio-pill--rendah { background: #E8F7EF; color: #0C7B50; }
+
 @media (max-width: 960px) {
   .find-kpi-row { grid-template-columns: repeat(3, 1fr); }
   .find-charts-grid { grid-template-columns: 1fr; }

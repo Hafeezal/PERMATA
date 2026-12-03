@@ -18,6 +18,7 @@
   ];
 
   function inferSeverity(f) {
+    if (P.findings && P.findings.severityOf) return P.findings.severityOf(f);
     if (f && f.severity && ['kritis', 'mayor', 'minor'].indexOf(f.severity) >= 0) return f.severity;
     if (f && (f.aspect === 'kinerja' || f.aspect === 'penerapan')) return 'kritis';
     if (f && f.aspect === 'dokumen') return 'mayor';
@@ -53,6 +54,13 @@
     return d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
   }
 
+  function addDaysISO(iso, days) {
+    const d = new Date(iso + 'T00:00:00');
+    if (isNaN(d)) return iso;
+    d.setDate(d.getDate() + days);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   function todayISO() {
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -69,6 +77,44 @@
       in_process: findings.filter(f => f.status === 'in_process').length,
       closed: findings.filter(f => f.status === 'closed').length
     };
+  }
+
+  function todayRef() {
+    return (P.data && P.data.TODAY) || todayISO();
+  }
+
+  function findingMeta(f) {
+    if (!P.findings) return { priority: 'sedang', sla: 'on_track' };
+    return {
+      priority: P.findings.priorityOf(f, { today: todayRef() }),
+      sla: P.findings.slaOf(f, todayRef())
+    };
+  }
+
+  const PRIORITY_META = {
+    kritis: { label: 'KRITIS', cls: 'red' },
+    tinggi: { label: 'TINGGI', cls: 'red' },
+    sedang: { label: 'SEDANG', cls: 'amber' },
+    rendah: { label: 'RENDAH', cls: 'green' }
+  };
+
+  const SLA_META = {
+    overdue: { label: 'TERLAMBAT', cls: 'red', icon: 'alarm-clock' },
+    due_soon: { label: 'HAMPIR JATUH TEMPO', cls: 'amber', icon: 'calendar-clock' },
+    on_track: { label: 'AMAN', cls: 'green', icon: 'check-circle-2' },
+    closed: { label: 'DITUTUP', cls: 'green', icon: 'archive' }
+  };
+
+  function compareFindings(a, b) {
+    if (a.status === 'closed' && b.status !== 'closed') return 1;
+    if (b.status === 'closed' && a.status !== 'closed') return -1;
+    const ma = findingMeta(a);
+    const mb = findingMeta(b);
+    const dr = P.findings.priorityRank(mb.priority) - P.findings.priorityRank(ma.priority);
+    if (dr) return dr;
+    const da = a.due || '9999-12-31';
+    const db = b.due || '9999-12-31';
+    return da < db ? -1 : da > db ? 1 : 0;
   }
 
   function statCard(key, value, hint) {
@@ -180,11 +226,35 @@
             </label>
 
             <label class="field">
+              <span>PIC Penanggung Jawab <em>*</em></span>
+              <div class="control control--block">
+                ${ui.icon('user')}
+                <select name="pic" required>
+                  ${(P.data.PICS || []).map(p => `<option value="${ui.escapeHtml(p)}">${ui.escapeHtml(p)}</option>`).join('')}
+                </select>
+                ${ui.icon('chevron-down', 'chev')}
+              </div>
+            </label>
+
+            <label class="field">
+              <span>Tenggat Tindak Lanjut <em>*</em></span>
+              <div class="control control--block">
+                ${ui.icon('calendar-days')}
+                <input type="date" name="due" value="${addDaysISO(todayISO(), 14)}" required>
+              </div>
+            </label>
+
+            <label class="field">
               <span>Tanggal Temuan <em>*</em></span>
               <div class="control control--block">
                 ${ui.icon('calendar-days')}
                 <input type="date" name="date" value="${todayISO()}" required>
               </div>
+            </label>
+
+            <label class="field field--full find-check">
+              <input type="checkbox" name="blocksCompliance" value="1">
+              <span>Temuan ini <strong>menghambat pemenuhan kriteria ketaatan</strong> PROPER/PERCA (memengaruhi prioritas)</span>
             </label>
 
             <label class="field field--full">
@@ -224,14 +294,15 @@
   function renderReminderBanner(findings) {
     const openList = findings.filter(f => f.status === 'open');
     const criticalActive = findings.filter(f => f.status !== 'closed' && inferSeverity(f) === 'kritis');
+    const overdueList = findings.filter(f => findingMeta(f).sla === 'overdue');
 
-    if (!openList.length && !criticalActive.length) {
+    if (!openList.length && !criticalActive.length && !overdueList.length) {
       return `
         <div class="find-reminder is-clear">
           <div class="find-reminder-head">
             <div>
               <div class="find-reminder-title">${ui.icon('check-circle-2')}Semua Temuan Aktif Telah Ditindaklanjuti</div>
-              <div class="find-reminder-sub">Tidak ada temuan berstatus OPEN yang tertunda atau temuan kritis tanpa tindak lanjut.</div>
+              <div class="find-reminder-sub">Tidak ada temuan berstatus OPEN yang tertunda, temuan kritis tanpa tindak lanjut, atau temuan melewati tenggat.</div>
             </div>
           </div>
         </div>`;
@@ -243,7 +314,7 @@
           <div>
             <div class="find-reminder-title">${ui.icon('bell-ring')}Reminder Tindak Lanjut Temuan</div>
             <div class="find-reminder-sub">
-              Ada <strong>${openList.length} temuan berstatus OPEN</strong> yang belum ditindaklanjuti${criticalActive.length ? ` (termasuk <strong>${criticalActive.length} temuan kritis</strong> aktif)` : ''}. Segera lakukan tindak lanjut sebelum tenggat audit.
+              Ada <strong>${openList.length} temuan berstatus OPEN</strong> yang belum ditindaklanjuti${criticalActive.length ? ` (termasuk <strong>${criticalActive.length} temuan kritis</strong> aktif)` : ''}${overdueList.length ? ` — <strong style="color:var(--red)">${overdueList.length} temuan melewati tenggat</strong>` : ''}. Segera lakukan tindak lanjut sebelum tenggat audit.
             </div>
           </div>
           ${openList.length ? `<button class="btn btn--soft btn--sm" type="button" data-filter="open">${ui.icon('filter')} Lihat ${openList.length} Temuan OPEN</button>` : ''}
@@ -270,7 +341,8 @@
 
   function renderTracking(findings, counts) {
     const filter = currentFilter();
-    const list = filter === 'all' ? findings : findings.filter(f => f.status === filter);
+    const sorted = findings.slice().sort(compareFindings);
+    const list = filter === 'all' ? sorted : sorted.filter(f => f.status === filter);
     const criticalCount = findings.filter(f => inferSeverity(f) === 'kritis').length;
     const closePct = findings.length ? Math.round((counts.closed / findings.length) * 100) : 0;
 
@@ -331,6 +403,9 @@
     const meta = STATUS[f.status];
     const next = NEXT_ACTION[f.status];
     const sev = inferSeverity(f);
+    const fm = findingMeta(f);
+    const pri = PRIORITY_META[fm.priority] || PRIORITY_META.sedang;
+    const sla = SLA_META[fm.sla] || SLA_META.on_track;
     const photo = f.photo ? `<span class="find-photo" title="${ui.escapeHtml(f.photo.name)}">${ui.icon('image')}<small>${ui.escapeHtml(f.photo.name)}</small></span>` : '';
     const history = (f.followups || []).map(fu =>
       `<li>${ui.icon('corner-down-right')}<span>${ui.escapeHtml(fu.note || 'Status diperbarui')} <em>· ${ui.escapeHtml(fu.at)} · ${ui.escapeHtml(fu.by)}</em></span></li>`
@@ -340,14 +415,18 @@
       <article class="find-row ${meta.cls}">
         <div class="find-status">
           <span class="status-badge ${meta.cls}">${ui.icon(meta.icon)}${meta.label}</span>
+          <span class="status-badge ${sla.cls}" title="SLA tenggat">${ui.icon(sla.icon)}${sla.label}</span>
         </div>
         <div class="find-body">
           <div class="find-title">
-            <h4>${ui.escapeHtml(f.title)}<span class="sev-pill sev-pill--${sev}">${sev.toUpperCase()}</span></h4>
+            <h4>${ui.escapeHtml(f.title)}<span class="sev-pill sev-pill--${sev}">${sev.toUpperCase()}</span><span class="prio-pill prio-pill--${fm.priority}" title="Prioritas turunan (severity × tenggat × blokir ketaatan)">PRIORITAS ${pri.label}</span></h4>
             <span class="find-meta">
               ${ui.icon('tag')}${aspectLabel(f.aspect)}
               ${ui.icon('map-pin')}${ui.escapeHtml(f.location)}
               ${ui.icon('calendar-days')}${fmtDate(f.date)}
+              ${f.pic ? `${ui.icon('user')}PIC: ${ui.escapeHtml(f.pic)}` : ''}
+              ${f.due ? `${ui.icon('alarm-clock')}Tenggat: ${fmtDate(f.due)}` : ''}
+              ${f.blocksCompliance ? `${ui.icon('shield-alert')}Menghambat ketaatan` : ''}
             </span>
           </div>
           <p class="find-desc">${ui.escapeHtml(f.description)}</p>
@@ -410,14 +489,17 @@
       const description = String(fd.get('description') || '').trim();
       const aspect = String(fd.get('aspect') || 'lainnya');
       const severity = String(fd.get('severity') || 'kritis');
+      const pic = String(fd.get('pic') || '').trim();
+      const due = String(fd.get('due') || '').trim();
+      const blocksCompliance = fd.get('blocksCompliance') === '1';
       const date = String(fd.get('date') || todayISO());
 
-      if (!title || !location || !description) {
-        ui.toast('Lengkapi judul, lokasi, dan deskripsi temuan terlebih dahulu.', 'warning');
+      if (!title || !location || !description || !pic || !due) {
+        ui.toast('Lengkapi judul, PIC, tenggat, lokasi, dan deskripsi temuan terlebih dahulu.', 'warning');
         return;
       }
 
-      P.state.addFinding({ title, aspect, severity, location, description, date, photo: photoMeta });
+      P.state.addFinding({ title, aspect, severity, pic, due, blocksCompliance, location, description, date, photo: photoMeta });
       form.reset();
       ui.toast(`Temuan "${title}" berhasil dilaporkan.`, 'success');
       P.nav.navigate('#/audit/tracking');

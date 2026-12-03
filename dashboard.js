@@ -22,6 +22,10 @@
     const openCount = findingsList.filter(f => f.status === 'open').length;
     const procCount = findingsList.filter(f => f.status === 'in_process').length;
     const closedCount = findingsList.filter(f => f.status === 'closed').length;
+    const todayRef = (P.data && P.data.TODAY) || null;
+    const overdueCount = (P.findings && todayRef)
+      ? findingsList.filter(f => P.findings.slaOf(f, todayRef) === 'overdue').length
+      : 0;
 
     return `
       <div class="dash-stack">
@@ -65,6 +69,7 @@
                 <span style="color:var(--red);font-weight:600">${openCount} OPEN</span> · 
                 <span style="color:var(--amber);font-weight:600">${procCount} PROCESS</span> · 
                 <span style="color:var(--forest);font-weight:600">${closedCount} CLOSED</span>
+                ${overdueCount ? ` · <span style="color:var(--red);font-weight:700">${overdueCount} TERLAMBAT</span>` : ''}
               </div>
             </div>
             <button class="kpi-go" type="button" data-go-findings aria-label="Buka Tracking Temuan">${ui.icon('arrow-up-right')}</button>
