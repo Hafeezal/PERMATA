@@ -82,31 +82,41 @@ function heuristicScores({ question, answer, retrievedIds, expectedIds, chunks }
 /* Judge LLM via endpoint /api/chat mode judge. */
 async function llmScores({ baseUrl, question, answer, chunks, fetchImpl }) {
   const f = fetchImpl || fetch;
-  const resp = await f(baseUrl + '/api/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      judge: {
-        question,
-        answer,
-        chunks: (chunks || []).map(c => ({
-          id: c.id, title: c.title, reference: c.reference,
-          snippet: c.snippet, facilityApp: c.facilityApp, evidenceRequired: c.evidenceRequired
-        }))
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const resp = await f(baseUrl + '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          judge: {
+            question,
+            answer,
+            chunks: (chunks || []).map(c => ({
+              id: c.id, title: c.title, reference: c.reference,
+              snippet: c.snippet, facilityApp: c.facilityApp, evidenceRequired: c.evidenceRequired
+            }))
+          }
+        })
+      });
+      const json = await resp.json();
+      if (json && json.ok && json.scores) {
+        return {
+          contextRelevance: json.scores.contextRelevance,
+          faithfulness: json.scores.faithfulness,
+          answerRelevance: json.scores.answerRelevance,
+          judge: 'llm:' + (json.model || '?'),
+          reason: json.reason || ''
+        };
       }
-    })
-  });
-  const json = await resp.json();
-  if (json && json.ok && json.scores) {
-    return {
-      contextRelevance: json.scores.contextRelevance,
-      faithfulness: json.scores.faithfulness,
-      answerRelevance: json.scores.answerRelevance,
-      judge: 'llm:' + (json.model || '?'),
-      reason: json.reason || ''
-    };
+      lastErr = new Error('judge gagal: ' + ((json && json.message) || resp.status));
+      if (!/rate limit/i.test(lastErr.message)) break;
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise(r => setTimeout(r, 20000));
   }
-  throw new Error('judge gagal: ' + ((json && json.message) || resp.status));
+  throw lastErr;
 }
 
 async function score({ baseUrl, question, answer, retrievedIds, expectedIds, chunks, mode, fetchImpl }) {

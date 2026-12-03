@@ -1,0 +1,873 @@
+{
+  "mode": "live",
+  "generatedAt": "2026-12-03T11:35:50.945Z",
+  "baseUrl": "https://permata-app.vercel.app",
+  "judgeMode": "llm",
+  "corpusIds": [
+    "rag-doc-01",
+    "rag-doc-02",
+    "rag-doc-03",
+    "rag-doc-04",
+    "rag-doc-05",
+    "rag-doc-06",
+    "rag-doc-07",
+    "rag-doc-08",
+    "rag-doc-09",
+    "rag-doc-10",
+    "rag-doc-11"
+  ],
+  "questions": [
+    {
+      "id": "q01",
+      "category": "proper",
+      "question": "Berapa batas waktu penyimpanan limbah B3 di TPS berizin?",
+      "expectedChunks": [
+        "rag-doc-03"
+      ],
+      "retrievedIds": [
+        "rag-doc-03",
+        "rag-doc-05",
+        "rag-doc-02",
+        "rag-doc-01"
+      ],
+      "usedChunkIds": [
+        "rag-doc-03",
+        "rag-doc-05",
+        "rag-doc-02",
+        "rag-doc-01"
+      ],
+      "answerPreview": "## Batas Waktu Penyimpanan Limbah B3 di TPS Berizin\n\nBerdasarkan **PP No. 22 Tahun 2021 Pasal 296 & Lampiran IX** serta **Permen LHK No. 6 Tahun 2021 Pasal 79**, batas waktu penyimpanan dihitung **sejak tanggal limbah dihasilkan**:\n\n| No. | Kondisi | Batas Maksimum |\n|-----|-----",
+      "scores": {
+        "contextRelevance": 60,
+        "faithfulness": 65,
+        "answerRelevance": 88,
+        "judge": "llm:qwen/qwen3.8-27b",
+        "reason": "DOK-1 relevan, 3 chunk lain tidak. Kode limbah & tips aplikasi PERMATA tidak ada di chunk."
+      }
+    },
+    {
+      "id": "q02",
+      "category": "proper",
+      "question": "Laporan RKL-RPL semester disampaikan melalui apa?",
+      "expectedChunks": [
+        "rag-doc-01"
+      ],
+      "retrievedIds": [
+        "rag-doc-01",
+        "rag-doc-07",
+        "rag-doc-08",
+        "rag-doc-10"
+      ],
+      "usedChunkIds": [
+        "rag-doc-01",
+        "rag-doc-07",
+        "rag-doc-08",
+        "rag-doc-10"
+      ],
+      "answerPreview": "Laporan Rencana Kegiatan Lingkungan (RKL) – Rencana Pemantauan Lingkungan (RPL) semester I dan II wajib disampaikan **melalui Sistem Informasi Lingkungan (SIMPEL)** yang dikelola Kementerian Lingkungan Hidup dan Kehutanan.\n\n**Langkah‑langkah pengiriman di SIMPEL**\n\n1. **Login** k",
+      "scores": {
+        "contextRelevance": 90,
+        "faithfulness": 70,
+        "answerRelevance": 90,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk supports SIMPEL submission, but deadline and procedural details lack source support."
+      }
+    },
+    {
+      "id": "q03",
+      "category": "proper",
+      "question": "Apa saja syarat naik dari peringkat Biru ke Hijau PROPER?",
+      "expectedChunks": [
+        "rag-doc-09"
+      ],
+      "retrievedIds": [
+        "rag-doc-09",
+        "rag-doc-01",
+        "rag-doc-07",
+        "rag-doc-08"
+      ],
+      "usedChunkIds": [
+        "rag-doc-09",
+        "rag-doc-01",
+        "rag-doc-07",
+        "rag-doc-08"
+      ],
+      "answerPreview": "**Syarat naik peringkat PROPER dari Biru ke Hijau (Beyond‑Compliance)**  \n\nBerdasarkan **Permen LH/BPLH No. 7/2025** dan dokumen **DOK‑1** (PROPER Beyond Compliance), fasilitas harus memenuhi tiga pilar utama:\n\n1. **Ketaatan 100 % (Compliance)**\n   - Semua persyaratan peraturan l",
+      "scores": {
+        "contextRelevance": 85,
+        "faithfulness": 40,
+        "answerRelevance": 70,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk relevan, tapi banyak klaim tidak ada di chunk sehingga faithfulness rendah; jawaban tetap menjawab pertanyaan meski ada info ekstra."
+      }
+    },
+    {
+      "id": "q04",
+      "category": "proper",
+      "question": "Apa sanksi administratif bila baku mutu air limbah dilampaui?",
+      "expectedChunks": [
+        "rag-doc-10"
+      ],
+      "retrievedIds": [
+        "rag-doc-10",
+        "rag-doc-02",
+        "rag-doc-03",
+        "rag-doc-07"
+      ],
+      "usedChunkIds": [
+        "rag-doc-10",
+        "rag-doc-02",
+        "rag-doc-03",
+        "rag-doc-07"
+      ],
+      "answerPreview": "Sanksi administratif yang dapat dikenakan bila baku mutu air limbah dilampaui menurut **Permen LH No. 6 Tahun 2026** adalah:\n\n| Jenis Sanksi | Keterangan | Contoh Penerapan di Terminal BBM |\n|--------------|------------|----------------------------------|\n| **Teguran tertulis** |",
+      "scores": {
+        "contextRelevance": 95,
+        "faithfulness": 95,
+        "answerRelevance": 95,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban sesuai dengan DOK-1, menyebutkan 5 sanksi dan denda Rp3 miliar, relevan dan akurat."
+      }
+    },
+    {
+      "id": "q05",
+      "category": "proper",
+      "question": "Apa yang dimaksud Beyond Compliance dalam PROPER?",
+      "expectedChunks": [
+        "rag-doc-09"
+      ],
+      "retrievedIds": [
+        "rag-doc-09",
+        "rag-doc-01",
+        "rag-doc-04",
+        "rag-doc-06"
+      ],
+      "usedChunkIds": [
+        "rag-doc-09",
+        "rag-doc-01",
+        "rag-doc-04",
+        "rag-doc-06"
+      ],
+      "answerPreview": "**Beyond Compliance** dalam PROPER adalah konsep yang melampaui pencapaian standar kepatuhan (compliance) dasar.  \nBerikut inti dan elemen kunci:\n\n1. **Tujuan**  \n   - Meningkatkan kinerja lingkungan secara proaktif.  \n   - Memperoleh status “Hijau” atau “Emas” di PROPER, bukan h",
+      "scores": {
+        "contextRelevance": 60,
+        "faithfulness": 55,
+        "answerRelevance": 88,
+        "judge": "llm:qwen/qwen3.8-27b",
+        "reason": "Chunk utama relevan, tapi banyak detail spesifik (PERMATA, Evidence Center, contoh) tidak didukung chunk."
+      }
+    },
+    {
+      "id": "q06",
+      "category": "proper",
+      "question": "Bagaimana cara mengajukan Persetujuan Lingkungan untuk fasilitas baru?",
+      "expectedChunks": [
+        "rag-doc-01"
+      ],
+      "retrievedIds": [
+        "rag-doc-01",
+        "rag-doc-06",
+        "rag-doc-04",
+        "rag-doc-05"
+      ],
+      "usedChunkIds": [
+        "rag-doc-01",
+        "rag-doc-06",
+        "rag-doc-04",
+        "rag-doc-05"
+      ],
+      "answerPreview": "**Cara Mengajukan Persetujuan Lingkungan (PL) untuk Fasilitas Baru di Terminal BBM**\n\nBerikut langkah‑langkah praktis yang dapat Anda ikuti, sesuai dengan **Permen LH/BPLH No. 7 Tahun 2025** (Pasal 6 & Lampiran I) serta alur kerja di aplikasi **PERMATA**.\n\n---\n\n### 1. Persiapan D",
+      "scores": {
+        "contextRelevance": 90,
+        "faithfulness": 95,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban relevan, klaim regulasi didukung oleh chunk, tidak ada angka tidak terverifikasi."
+      }
+    },
+    {
+      "id": "q07",
+      "category": "proper",
+      "question": "Program apa yang termasuk Ekoinovasi bernilai kebaruan?",
+      "expectedChunks": [
+        "rag-doc-09"
+      ],
+      "retrievedIds": [
+        "rag-doc-09",
+        "rag-doc-07",
+        "rag-doc-01",
+        "rag-doc-08"
+      ],
+      "usedChunkIds": [
+        "rag-doc-09",
+        "rag-doc-07",
+        "rag-doc-01",
+        "rag-doc-08"
+      ],
+      "answerPreview": "Ekoinovasi bernilai kebaruan (novelty) adalah program atau solusi yang belum pernah diterapkan secara luas di industri migas/terminal BBM, memiliki nilai tambah lingkungan yang signifikan, dan dapat diukur melalui indikator inovasi (misalnya SROI, LCA, atau teknologi baru). Berik",
+      "scores": {
+        "contextRelevance": 70,
+        "faithfulness": 30,
+        "answerRelevance": 80,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk hanya definisi umum Ekoinovasi novelty, tidak mendukung contoh program spesifik yang diberikan."
+      }
+    },
+    {
+      "id": "q08",
+      "category": "proper",
+      "question": "Kapan manifest elektronik FESTRONIK wajib digunakan?",
+      "expectedChunks": [
+        "rag-doc-03"
+      ],
+      "retrievedIds": [
+        "rag-doc-03",
+        "rag-doc-08",
+        "rag-doc-02",
+        "rag-doc-04"
+      ],
+      "usedChunkIds": [
+        "rag-doc-03",
+        "rag-doc-08",
+        "rag-doc-02",
+        "rag-doc-04"
+      ],
+      "answerPreview": "Manifest elektronik FESTRONIK wajib digunakan **setiap kali** limbah B3 di Terminal BBM diserahkan kepada pihak berizin (misalnya pengolah, pemusnah, atau penyimpanan di TPS berizin).  \n\n**Kondisi wajib:**\n\n1. **Penyimpanan di TPS berizin**  \n   - Saat limbah B3 (padat, cair, ata",
+      "scores": {
+        "contextRelevance": 90,
+        "faithfulness": 85,
+        "answerRelevance": 90,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk DOK-1 supports mandatory electronic manifest for handover to licensed parties; answer aligns well."
+      }
+    },
+    {
+      "id": "q09",
+      "category": "perca",
+      "question": "Apa saja 5 aspek penilaian PERCA?",
+      "expectedChunks": [
+        "rag-doc-07"
+      ],
+      "retrievedIds": [
+        "rag-doc-07",
+        "rag-doc-08",
+        "rag-doc-10",
+        "rag-doc-01"
+      ],
+      "usedChunkIds": [
+        "rag-doc-07",
+        "rag-doc-08",
+        "rag-doc-10",
+        "rag-doc-01"
+      ],
+      "answerPreview": "**5 Aspek Penilaian PERCA (Pedoman PERCA Pertamina)**  \n\n1. **Pelaksanaan Dokumen Lingkungan**  \n   - Ketersediaan dan penerapan dokumen‑dokumen lingkungan (Kebijakan Lingkungan, IADL, RKL‑RPL, dll).  \n   - Bukti: dokumen resmi, register dokumen, notulen sosialisasi.\n\n2. **Pengen",
+      "scores": {
+        "contextRelevance": 100,
+        "faithfulness": 100,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban sepenuhnya sesuai dengan chunk, tidak ada klaim tambahan."
+      }
+    },
+    {
+      "id": "q10",
+      "category": "perca",
+      "question": "Berapa target indeks kesiapan internal PERCA?",
+      "expectedChunks": [
+        "rag-doc-07"
+      ],
+      "retrievedIds": [
+        "rag-doc-07",
+        "rag-doc-08"
+      ],
+      "usedChunkIds": [
+        "rag-doc-07",
+        "rag-doc-08"
+      ],
+      "answerPreview": "**Target indeks kesiapan internal PERCA** adalah **minimal 90 %**.  \nTarget ini tercantum dalam **Pedoman PERCA Pertamina (DOK‑1)**, yang menekankan bahwa semua 5 aspek kinerja pengelolaan lingkungan harus dipersiapkan dengan tingkat kesiapan tidak kurang dari 90 % sebelum penila",
+      "scores": {
+        "contextRelevance": 100,
+        "faithfulness": 100,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Chunk contains 90% target, answer matches."
+      }
+    },
+    {
+      "id": "q11",
+      "category": "perca",
+      "question": "Aspek PERCA apa yang menilai penegakan hukum?",
+      "expectedChunks": [
+        "rag-doc-07"
+      ],
+      "retrievedIds": [
+        "rag-doc-07",
+        "rag-doc-01",
+        "rag-doc-08",
+        "rag-doc-10"
+      ],
+      "usedChunkIds": [
+        "rag-doc-07",
+        "rag-doc-01",
+        "rag-doc-08",
+        "rag-doc-10"
+      ],
+      "answerPreview": "Aspek PERCA yang menilai penegakan hukum adalah **Aspek 5 – Pemulihan Lingkungan & Penegakan Hukum (Gakkum)**.  \nAspek ini memeriksa apakah perusahaan:\n\n1. **Melaksanakan tindakan pemulihan** (revegetasi, rehabilitasi, pembersihan) setelah terjadi pencemaran atau kerusakan lingku",
+      "scores": {
+        "contextRelevance": 95,
+        "faithfulness": 92,
+        "answerRelevance": 96,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk DOK-1 confirms aspect 5; answer cites Permen LH No.6/2026 which is in DOK-4; answer directly addresses question."
+      }
+    },
+    {
+      "id": "q12",
+      "category": "perca",
+      "question": "Di mana bukti penerapan PERCA dicatat?",
+      "expectedChunks": [
+        "rag-doc-07"
+      ],
+      "retrievedIds": [
+        "rag-doc-07",
+        "rag-doc-08",
+        "rag-doc-03",
+        "rag-doc-10"
+      ],
+      "usedChunkIds": [
+        "rag-doc-07",
+        "rag-doc-08",
+        "rag-doc-03",
+        "rag-doc-10"
+      ],
+      "answerPreview": "## Lokasi Pencatatan Bukti Penerapan PERCA di PERMATA\n\nBukti penerapan PERCA dicatat di **Evidence Center** yang terintegrasi pada menu **PERCA Monitoring**. Ada dua cara untuk menambah bukti:\n\n### Cara 1 — Dari Detail Aspek PERCA\n\n1. Buka menu **PERCA Monitoring** di sidebar kir",
+      "scores": {
+        "contextRelevance": 15,
+        "faithfulness": 10,
+        "answerRelevance": 20,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Jawaban menyebut Evidence Center yang tidak ada di chunk; klaim tidak didukung; tidak menjawab pertanyaan tentang lokasi bukti PERCA dalam dokumen"
+      }
+    },
+    {
+      "id": "q13",
+      "category": "perca",
+      "question": "Apa fungsi program PERCA bagi fasilitas hilir migas?",
+      "expectedChunks": [
+        "rag-doc-07"
+      ],
+      "retrievedIds": [
+        "rag-doc-07",
+        "rag-doc-09",
+        "rag-doc-01",
+        "rag-doc-04"
+      ],
+      "usedChunkIds": [
+        "rag-doc-07",
+        "rag-doc-09",
+        "rag-doc-01",
+        "rag-doc-04"
+      ],
+      "answerPreview": "**Fungsi Program PERCA (Penilaian Kinerja Lingkungan Pertamina) bagi fasilitas hilir migas, khususnya terminal BBM, antara lain:**\n\n1. **Standarisasi Pengelolaan Lingkungan**  \n   - Menetapkan 5 aspek utama (dokumen lingkungan, pengendalian air, pengelolaan limbah B3, pengendalia",
+      "scores": {
+        "contextRelevance": 95,
+        "faithfulness": 90,
+        "answerRelevance": 95,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban merujuk pada 5 aspek dan target 90% dari DOK-1, serta kaitan dengan PROPER dan regulasi. Semua klaim didukung oleh chunk, menjawab pertanyaan secara lengkap."
+      }
+    },
+    {
+      "id": "q14",
+      "category": "iso",
+      "question": "Klausul ISO 14001 apa yang mengatur perencanaan?",
+      "expectedChunks": [
+        "rag-doc-08"
+      ],
+      "retrievedIds": [
+        "rag-doc-08",
+        "rag-doc-07",
+        "rag-doc-10",
+        "rag-doc-01"
+      ],
+      "usedChunkIds": [
+        "rag-doc-08",
+        "rag-doc-07",
+        "rag-doc-10",
+        "rag-doc-01"
+      ],
+      "answerPreview": "**Klausul ISO 14001 yang mengatur perencanaan**  \n- **Klausul 6 – Perencanaan**  \n  - **6.1 Kewajiban dan risiko**: Identifikasi risiko, peluang, dan persyaratan hukum yang relevan.  \n  - **6.2 Tindakan untuk mengelola risiko dan peluang**: Menetapkan tujuan lingkungan, sasaran, ",
+      "scores": {
+        "contextRelevance": 100,
+        "faithfulness": 80,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Chunk DOK-1 confirms clause 6, answer matches. Subclauses not in chunk, slight faithfulness drop."
+      }
+    },
+    {
+      "id": "q15",
+      "category": "iso",
+      "question": "Apa itu IADL dalam ISO 14001?",
+      "expectedChunks": [
+        "rag-doc-08"
+      ],
+      "retrievedIds": [
+        "rag-doc-08",
+        "rag-doc-10",
+        "rag-doc-01",
+        "rag-doc-07"
+      ],
+      "usedChunkIds": [
+        "rag-doc-08",
+        "rag-doc-10",
+        "rag-doc-01",
+        "rag-doc-07"
+      ],
+      "answerPreview": "## IADL dalam ISO 14001\n\n**IADL** adalah singkatan dari **Identifikasi Aspek dan Dampak Lingkungan** (*Environmental Aspect and Impact Identification*). Ini adalah proses sistematis untuk:\n\n1. **Mengidentifikasi aspek lingkungan** — aktivitas, produk, atau jasa yang berinteraksi ",
+      "scores": {
+        "contextRelevance": 90,
+        "faithfulness": 40,
+        "answerRelevance": 90,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk relevan soal IADL, tapi detail definisi dan klaim spesifik tidak ada di chunk; jawaban memang menjawab pertanyaan."
+      }
+    },
+    {
+      "id": "q16",
+      "category": "iso",
+      "question": "Klausul berapa yang mengatur evaluasi kinerja ISO 14001?",
+      "expectedChunks": [
+        "rag-doc-08"
+      ],
+      "retrievedIds": [
+        "rag-doc-08",
+        "rag-doc-09",
+        "rag-doc-01",
+        "rag-doc-10"
+      ],
+      "usedChunkIds": [
+        "rag-doc-08",
+        "rag-doc-09",
+        "rag-doc-01",
+        "rag-doc-10"
+      ],
+      "answerPreview": "**Klausul yang mengatur evaluasi kinerja ISO 14001 adalah Klausul 9 – Evaluasi Kinerja (Performance Evaluation).**  \n\nKlausul 9 mencakup:\n1. **Pemantauan, pengukuran, analisis dan evaluasi** terhadap aspek lingkungan, kepatuhan hukum, serta efektivitas sistem manajemen lingkungan",
+      "scores": {
+        "contextRelevance": 95,
+        "faithfulness": 100,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Chunk DOK-1 confirms clause 9 as performance evaluation, answer matches exactly."
+      }
+    },
+    {
+      "id": "q17",
+      "category": "iso",
+      "question": "Apakah ISO 14001 wajib diaudit oleh pemerintah?",
+      "expectedChunks": [
+        "rag-doc-08"
+      ],
+      "retrievedIds": [
+        "rag-doc-08",
+        "rag-doc-10",
+        "rag-doc-09",
+        "rag-doc-02"
+      ],
+      "usedChunkIds": [
+        "rag-doc-08",
+        "rag-doc-10",
+        "rag-doc-09",
+        "rag-doc-02"
+      ],
+      "answerPreview": "ISO 14001 bukanlah standar yang wajib diaudit oleh pemerintah.  \nStandar ini bersifat **sukarela**; audit internal dan audit eksternal (surveillance) biasanya dilakukan oleh lembaga sertifikasi independen bila perusahaan menginginkan sertifikat ISO 14001.  \n\n**Poin penting:**\n\n1.",
+      "scores": {
+        "contextRelevance": 100,
+        "faithfulness": 100,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Chunk DOK-1 confirms ISO 14001 sukarela, answer aligns."
+      }
+    },
+    {
+      "id": "q18",
+      "category": "iso",
+      "question": "Siklus PDCA dalam ISO 14001 mencakup apa saja?",
+      "expectedChunks": [
+        "rag-doc-08"
+      ],
+      "retrievedIds": [
+        "rag-doc-08",
+        "rag-doc-01",
+        "rag-doc-07",
+        "rag-doc-09"
+      ],
+      "usedChunkIds": [
+        "rag-doc-08",
+        "rag-doc-01",
+        "rag-doc-07",
+        "rag-doc-09"
+      ],
+      "answerPreview": "**Siklus PDCA (Plan‑Do‑Check‑Act) dalam ISO 14001:2015**  \n\n1. **Plan (Perencanaan)**  \n   - Menetapkan konteks organisasi, kebijakan lingkungan, dan tujuan‑sasaran (Klausul 4‑5).  \n   - Mengidentifikasi aspek‑aspek lingkungan dan dampaknya, serta menilai risiko/kewajiban (Klausu",
+      "scores": {
+        "contextRelevance": 95,
+        "faithfulness": 95,
+        "answerRelevance": 95,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Jawaban mencakup semua tahapan PDCA dan referensi klausul yang ada di DOK-1, relevan dan akurat."
+      }
+    },
+    {
+      "id": "q19",
+      "category": "bml",
+      "question": "Berapa NAB kebisingan area kerja untuk durasi 8 jam?",
+      "expectedChunks": [
+        "rag-doc-05"
+      ],
+      "retrievedIds": [
+        "rag-doc-05",
+        "rag-doc-06",
+        "rag-doc-11",
+        "rag-doc-03"
+      ],
+      "usedChunkIds": [
+        "rag-doc-05",
+        "rag-doc-06",
+        "rag-doc-11",
+        "rag-doc-03"
+      ],
+      "answerPreview": "**NAB (Noise at Work) kebisingan area kerja untuk durasi 8 jam**  \n- **Standar**: 85 dBA (Decibel A)  \n- **Penyesuaian**:  \n  - 4 jam → 88 dBA  \n  - 2 jam → 91 dBA  \n  - 1 jam → 94 dBA  \n\nJadi, untuk shift kerja 8 jam di Terminal BBM, batas kebisingan yang harus dipatuhi adalah *",
+      "scores": {
+        "contextRelevance": 100,
+        "faithfulness": 100,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban sesuai chunk, angka tepat, relevan dengan pertanyaan."
+      }
+    },
+    {
+      "id": "q20",
+      "category": "bml",
+      "question": "Berapa baku mutu pH air limbah IPAL terminal BBM?",
+      "expectedChunks": [
+        "rag-doc-02"
+      ],
+      "retrievedIds": [
+        "rag-doc-02",
+        "rag-doc-03",
+        "rag-doc-09",
+        "rag-doc-10"
+      ],
+      "usedChunkIds": [
+        "rag-doc-02",
+        "rag-doc-03",
+        "rag-doc-09",
+        "rag-doc-10"
+      ],
+      "answerPreview": "## Baku Mutu pH Air Limbah IPAL Terminal BBM\n\n**pH: 6 – 9**\n\n**Dasar hukum:** Permen LH No. 19 Tahun 2010, Lampiran V (Baku Mutu Air Limbah bagi Kegiatan Depot, Terminal Minyak, dan/atau Pengisian Bahan Bakar Minyak).\n\n### Catatan Penting\n\n| Parameter | Nilai | Sumber |\n|--------",
+      "scores": {
+        "contextRelevance": 95,
+        "faithfulness": 95,
+        "answerRelevance": 95,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk DOK-1 directly provides pH 6–9; answer matches and stays within provided data."
+      }
+    },
+    {
+      "id": "q21",
+      "category": "bml",
+      "question": "Parameter apa saja yang diukur untuk kualitas udara ambien?",
+      "expectedChunks": [
+        "rag-doc-06"
+      ],
+      "retrievedIds": [
+        "rag-doc-06",
+        "rag-doc-04",
+        "rag-doc-07",
+        "rag-doc-10"
+      ],
+      "usedChunkIds": [
+        "rag-doc-06",
+        "rag-doc-04",
+        "rag-doc-07",
+        "rag-doc-10"
+      ],
+      "answerPreview": "Parameter yang diukur untuk **kualitas udara ambien** (sesuai PP No. 22/2021 Lampiran VII) adalah:\n\n1. **NMHC** (Non‑Methane Hydrocarbon) – 160 µg/m³ (rata‑rata 3 jam)\n2. **NO₂** – 200 µg/m³ (1 jam), 65 µg/m³ (24 jam), 50 µg/m³ (1 tahun)\n3. **SO₂** – 150 µg/m³ (1 jam), 75 µg/m³ (",
+      "scores": {
+        "contextRelevance": 95,
+        "faithfulness": 100,
+        "answerRelevance": 95,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk DOK-1 covers all listed parameters and values; answer matches them and addresses the question."
+      }
+    },
+    {
+      "id": "q22",
+      "category": "bml",
+      "question": "Berapa baku mutu NO2 udara ambien rata-rata 24 jam?",
+      "expectedChunks": [
+        "rag-doc-06"
+      ],
+      "retrievedIds": [
+        "rag-doc-06",
+        "rag-doc-05",
+        "rag-doc-04",
+        "rag-doc-10"
+      ],
+      "usedChunkIds": [
+        "rag-doc-06",
+        "rag-doc-05",
+        "rag-doc-04",
+        "rag-doc-10"
+      ],
+      "answerPreview": "## Baku Mutu NO₂ Udara Ambien — Rata-rata 24 Jam\n\nBerdasarkan **PP No. 22 Tahun 2021 Lampiran VII**, baku mutu NO₂ untuk periode rata-rata **24 jam** adalah:\n\n> **65 µg/m³**\n\nSebagai perbandingan, berikut seluruh periode rata-rata NO₂:\n\n| Periode Rata-rata | Baku Mutu |\n|---|---|",
+      "scores": {
+        "contextRelevance": 100,
+        "faithfulness": 100,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk provides exact 65 µg/m³ value; answer matches and directly answers question."
+      }
+    },
+    {
+      "id": "q23",
+      "category": "bml",
+      "question": "Bagaimana langkah menangani tumpahan minyak Tier 1?",
+      "expectedChunks": [
+        "rag-doc-11"
+      ],
+      "retrievedIds": [
+        "rag-doc-11",
+        "rag-doc-02",
+        "rag-doc-03"
+      ],
+      "usedChunkIds": [
+        "rag-doc-11",
+        "rag-doc-02",
+        "rag-doc-03"
+      ],
+      "answerPreview": "**Langkah‑langkah Penanganan Tumpahan Minyak Tier 1**  \nBerpedoman pada SOP HSSE PPN‑ENV‑014 “Tanggap Darurat Tumpahan Minyak (Oil Spill Tier 1)”.\n\n1. **Hentikan sumber tumpahan**  \n   - Aktifkan **Emergency Shut‑Down (ESD)** pada pompa, valve atau peralatan yang menjadi sumber k",
+      "scores": {
+        "contextRelevance": 95,
+        "faithfulness": 90,
+        "answerRelevance": 95,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban merujuk SOP, langkah sesuai chunk, tidak ada klaim angka tidak didukung."
+      }
+    },
+    {
+      "id": "q24",
+      "category": "bml",
+      "question": "Berapa batas oksigen minimum yang aman di ruang terbatas?",
+      "expectedChunks": [
+        "rag-doc-05"
+      ],
+      "retrievedIds": [
+        "rag-doc-05",
+        "rag-doc-03",
+        "rag-doc-06",
+        "rag-doc-01"
+      ],
+      "usedChunkIds": [
+        "rag-doc-05",
+        "rag-doc-03",
+        "rag-doc-06",
+        "rag-doc-01"
+      ],
+      "answerPreview": "Batas minimum oksigen yang aman di ruang terbatas adalah **19,5 % vol**.  \nOksigen di atas 19,5 % vol dianggap aman untuk aktivitas manusia, sedangkan di bawah 19,5 % vol dapat menimbulkan risiko hipoksia.  \n\n**Catatan**  \n- Rentang aman keselamatan atmosfer kerja di ruang terbat",
+      "scores": {
+        "contextRelevance": 100,
+        "faithfulness": 100,
+        "answerRelevance": 100,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban sesuai dengan chunk DOK-1, klaim numerik didukung, dan menjawab pertanyaan."
+      }
+    },
+    {
+      "id": "q25",
+      "category": "bml",
+      "question": "Bagaimana emisi CO2 genset dihitung untuk inventarisasi GRK?",
+      "expectedChunks": [
+        "rag-doc-04"
+      ],
+      "retrievedIds": [
+        "rag-doc-04",
+        "rag-doc-05",
+        "rag-doc-06",
+        "rag-doc-03"
+      ],
+      "usedChunkIds": [
+        "rag-doc-04",
+        "rag-doc-05",
+        "rag-doc-06",
+        "rag-doc-03"
+      ],
+      "answerPreview": "**Cara menghitung emisi CO₂ genset untuk inventarisasi Gas Rumah Kaca (GRK)**  \n\nBerpedoman pada **[DOK‑1] PermenLHK No. 11/2021 & Persetujuan Teknis Emisi**.\n\n1. **Kumpulkan data operasional genset**  \n   - **Kapasitas genset (kW)** dan **jenis bahan bakar** (solar atau diesel).",
+      "scores": {
+        "contextRelevance": 90,
+        "faithfulness": 20,
+        "answerRelevance": 95,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban mengandung faktor emisi yang tidak disebutkan dalam chunk, sehingga tidak sepenuhnya faithful. Namun relevan dengan pertanyaan."
+      }
+    },
+    {
+      "id": "q26",
+      "category": "bml",
+      "question": "Apa fungsi sampling port pada cerobong genset?",
+      "expectedChunks": [
+        "rag-doc-04"
+      ],
+      "retrievedIds": [
+        "rag-doc-04",
+        "rag-doc-03",
+        "rag-doc-07",
+        "rag-doc-06"
+      ],
+      "usedChunkIds": [
+        "rag-doc-04",
+        "rag-doc-03",
+        "rag-doc-07",
+        "rag-doc-06"
+      ],
+      "answerPreview": "**Fungsi sampling port pada cerobong genset**  \nSampling port (lubang sampling) berfungsi untuk:\n\n1. **Mengambil sampel gas buang**  \n   - Memungkinkan pengambilan sampel gas secara rutin dan terkontrol dari cerobong genset.  \n   - Sampel ini digunakan untuk analisis laboratorium",
+      "scores": {
+        "contextRelevance": 20,
+        "faithfulness": 0,
+        "answerRelevance": 80,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk tidak membahas sampling port, jadi tidak relevan; jawaban mengklaim standar tidak ada di chunk; fungsi yang diberikan memang menjawab pertanyaan."
+      }
+    },
+    {
+      "id": "q27",
+      "category": "process",
+      "question": "Bagaimana cara upload evidence penerapan di PROPER kriteria 3?",
+      "expectedChunks": [],
+      "retrievedIds": [
+        "rag-doc-01",
+        "rag-doc-09",
+        "rag-doc-07"
+      ],
+      "usedChunkIds": [
+        "rag-doc-01",
+        "rag-doc-09",
+        "rag-doc-07"
+      ],
+      "answerPreview": "## Cara Upload Evidence Penerapan di PROPER Kriteria 3\n\nBerikut panduan langkah demi langkah untuk mengunggah bukti penerapan (evidence) pada **PROPER Kriteria 3 — Pengelolaan Limbah Non-B3** di aplikasi PERMATA:\n\n---\n\n### Metode 1: Dari Halaman Detail Kriteria (Direkt)\n\n1. Buka ",
+      "scores": {
+        "contextRelevance": 10,
+        "faithfulness": 0,
+        "answerRelevance": 5,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Jawaban tentang cara upload tidak didukung oleh chunk yang diberikan, sehingga tidak relevan atau faithful."
+      }
+    },
+    {
+      "id": "q28",
+      "category": "process",
+      "question": "Menu apa yang dipakai untuk melaporkan temuan lapangan?",
+      "expectedChunks": [],
+      "retrievedIds": [
+        "rag-doc-10",
+        "rag-doc-01",
+        "rag-doc-08",
+        "rag-doc-07"
+      ],
+      "usedChunkIds": [
+        "rag-doc-10",
+        "rag-doc-01",
+        "rag-doc-08",
+        "rag-doc-07"
+      ],
+      "answerPreview": "Untuk melaporkan temuan lapangan, gunakan menu **Tracking Temuan**.  \nDi menu ini Anda dapat:\n\n1. **Upload Temuan** – mencatat temuan baru.  \n2. **Mulai Tindak Lanjut** – memulai proses perbaikan.  \n3. **Tutup Temuan** – menandai temuan telah selesai ditangani.\n\nPastikan setiap t",
+      "scores": {
+        "contextRelevance": 0,
+        "faithfulness": 0,
+        "answerRelevance": 0,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk tidak menyebutkan menu Tracking Temuan; jawaban tidak didukung dokumen dan tidak relevan dengan isi chunk"
+      }
+    },
+    {
+      "id": "q29",
+      "category": "process",
+      "question": "Di mana melihat proyeksi peringkat audit PROPER?",
+      "expectedChunks": [],
+      "retrievedIds": [
+        "rag-doc-01",
+        "rag-doc-08",
+        "rag-doc-09",
+        "rag-doc-07"
+      ],
+      "usedChunkIds": [
+        "rag-doc-01",
+        "rag-doc-08",
+        "rag-doc-09",
+        "rag-doc-07"
+      ],
+      "answerPreview": "Untuk melihat **proyeksi peringkat audit PROPER** dapat dilakukan melalui modul **AI Predictive Audit** di aplikasi PERMATA.\n\n**Langkah‑langkahnya:**\n\n1. **Masuk ke aplikasi PERMATA** dengan akun HSSE Anda.  \n2. Pada **sidebar kiri**, pilih menu **“AI Predictive Audit”**.  \n3. Di",
+      "scores": {
+        "contextRelevance": 0,
+        "faithfulness": 0,
+        "answerRelevance": 0,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Jawaban tidak didukung oleh chunk mana pun; tidak relevan dan tidak dapat diverifikasi"
+      }
+    },
+    {
+      "id": "q30",
+      "category": "process",
+      "question": "Bagaimana cara menambah data pengukuran lingkungan kerja?",
+      "expectedChunks": [],
+      "retrievedIds": [
+        "rag-doc-05",
+        "rag-doc-01",
+        "rag-doc-06",
+        "rag-doc-07"
+      ],
+      "usedChunkIds": [
+        "rag-doc-05",
+        "rag-doc-01",
+        "rag-doc-06",
+        "rag-doc-07"
+      ],
+      "answerPreview": "**Cara menambah data pengukuran lingkungan kerja di aplikasi PERMATA**\n\n1. **Login** ke aplikasi PERMATA menggunakan akun HSSE Anda.  \n2. Pada sidebar kiri, pilih menu **Status Lingkungan Kerja**.  \n3. Pilih tab yang sesuai dengan jenis pengukuran yang ingin dicatat, misalnya:\n  ",
+      "scores": {
+        "contextRelevance": 20,
+        "faithfulness": 70,
+        "answerRelevance": 90,
+        "judge": "llm:openai/gpt-oss-20b",
+        "reason": "Jawaban relevan tapi hanya sebagian klaim regulasi didukung chunk; sebagian informasi tidak ada di chunk."
+      }
+    },
+    {
+      "id": "q31",
+      "category": "process",
+      "question": "Fasilitas apa saja yang harus ada di oil spill kit?",
+      "expectedChunks": [
+        "rag-doc-11"
+      ],
+      "retrievedIds": [
+        "rag-doc-11",
+        "rag-doc-02",
+        "rag-doc-08",
+        "rag-doc-01"
+      ],
+      "usedChunkIds": [
+        "rag-doc-11",
+        "rag-doc-02",
+        "rag-doc-08",
+        "rag-doc-01"
+      ],
+      "answerPreview": "## Isi Oil Spill Kit di Terminal BBM\n\nBerdasarkan **SOP-HSSE-PPN-ENV-014** (Penanggulangan Tumpahan Minyak Tier 1), alat yang secara eksplisit disebutkan untuk **melokalisir** tumpahan adalah:\n\n- **Oil boom** (penahan tumpahan di permukaan)\n- **Oil absorbent pad** (penyerap tumpa",
+      "scores": {
+        "contextRelevance": 90,
+        "faithfulness": 30,
+        "answerRelevance": 80,
+        "judge": "llm:openai/gpt-oss-120b",
+        "reason": "Chunk relevan, tapi jawaban menambah banyak item tak ada di chunk sehingga kurang faithful, tetap jawab pertanyaan."
+      }
+    }
+  ]
+}

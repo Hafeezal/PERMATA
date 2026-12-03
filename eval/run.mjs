@@ -34,13 +34,26 @@ const LIMIT = limIdx >= 0 ? parseInt(args[limIdx + 1], 10) : 0;
 
 const questions = JSON.parse(readFileSync(join(here, 'questions.json'), 'utf8'));
 
-async function postChat(payload) {
-  const resp = await fetch(BASE + '/api/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  return resp.json();
+async function postChat(payload, retries = 2) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const resp = await fetch(BASE + '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const json = await resp.json();
+      const msg = String((json && json.message) || '');
+      if (/rate limit/i.test(msg) && attempt < retries) {
+        await new Promise(r => setTimeout(r, 20000));
+        continue;
+      }
+      return json;
+    } catch (e) {
+      if (attempt >= retries) throw e;
+      await new Promise(r => setTimeout(r, 5000));
+    }
+  }
 }
 
 async function liveRun() {
@@ -59,7 +72,7 @@ async function liveRun() {
   let i = 0;
   for (const q of qs) {
     i++;
-    const hits = P.aiRag.search(q.question, 6);
+    const hits = P.aiRag.search(q.question);
     const retrievedIds = hits.map(h => h.id);
     const retrievedChunks = hits.map(h => ({
       id: h.id, title: h.title, reference: h.reference,
@@ -96,7 +109,7 @@ async function liveRun() {
       scores: sc
     });
     console.log(`[${i}/${qs.length}] ${q.id} ctx=${sc.contextRelevance} faith=${sc.faithfulness} rel=${sc.answerRelevance} judge=${sc.judge}`);
-    await new Promise(r => setTimeout(r, 400));
+    await new Promise(r => setTimeout(r, 1500));
   }
 
   return { mode: 'live', generatedAt: new Date().toISOString(), baseUrl: BASE, judgeMode: MODE, corpusIds, questions: results };
