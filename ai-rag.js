@@ -1,5 +1,5 @@
-/* PERMATA - AI Regulatory Assistant (Gemini LLM + RAG Engine + Help Center PERMATA)
- * Terhubung ke Vercel Serverless Function (/api/chat) dengan Google Gemini API,
+/* PERMATA - AI Regulatory Assistant (Groq LLM + RAG Engine + Help Center PERMATA)
+ * Terhubung ke Vercel Serverless Function (/api/chat) dengan Groq API,
  * diperkuat korpus regulasi lingkungan terindeks, peta menu Help Center, dan data live PERMATA.
  */
 (function (global) {
@@ -280,7 +280,7 @@
     return snap;
   }
 
-  /* Konversi Markdown sederhana dari Gemini ke HTML aman */
+  /* Konversi Markdown sederhana dari model ke HTML aman */
   function mdToHtml(md) {
     let safe = ui.escapeHtml(String(md || ''));
     // Bold
@@ -359,7 +359,7 @@
     }
 
     const recNote = reason === 'NO_API_KEY'
-      ? 'Saat ini berjalan di Mode Lokal. Pasang GEMINI_API_KEY di Vercel → Settings → Environment Variables untuk mengaktifkan kecerdasan Gemini penuh.'
+      ? 'Saat ini berjalan di Mode Lokal. Pasang GROQ_API_KEY di Vercel → Settings → Environment Variables untuk mengaktifkan kecerdasan Groq penuh.'
       : (docs[0] ? 'Evidence yang perlu disiapkan: ' + docs[0].evidenceRequired : 'Klik tombol menu di bawah untuk langsung menuju halaman terkait.');
 
     return {
@@ -397,7 +397,7 @@
   }
 
   function modeBadgeLabel() {
-    if (apiProbe === 'ok') return 'Gemini + RAG';
+    if (apiProbe === 'ok') return 'Groq + RAG';
     if (apiProbe === 'unavailable') return 'Mode lokal — tanpa LLM';
     return 'Memeriksa koneksi API…';
   }
@@ -671,7 +671,7 @@
           botReply = {
             role: 'bot',
             time: 'Baru saja',
-            model: 'Gemini AI + RAG',
+            model: 'Groq + RAG',
             plainText: json.answer,
             html: mdToHtml(json.answer),
             citations: answerCitations,

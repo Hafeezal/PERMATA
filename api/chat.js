@@ -1,18 +1,31 @@
-/* PERMATA - Vercel Serverless Function untuk AI Regulatory Assistant (Gemini API + RAG)
- * Menyimpan GEMINI_API_KEY secara aman di Environment Variables Vercel.
+/* PERMATA - Vercel Serverless Function untuk AI Regulatory Assistant (Groq API + RAG)
+ * Menyimpan GROQ_API_KEY secara aman di Environment Variables Vercel.
  *
- * Model dipin 2026-12-03: gemini-3.1-flash-lite (primer) + gemini-3.5-flash-lite
- * (fallback). Keluarga gemini-2.5-* sudah legacy — jangan kembalikan ke sini.
+ * Provider Groq (OpenAI-compatible), dipasang 2026-12-03:
+ *   qwen/qwen3.8-27b (primer, pilihan owner) -> openai/gpt-oss-120b ->
+ *   openai/gpt-oss-20b (fallback).
+ * Kuota free tier per model: 30 RPM / 1.000 RPD / 8K TPM / 200K TPD.
+ * Catatan: qwen/qwen3.8-27b adalah model preview di Groq dan bisa dihapus
+ * sewaktu-waktu — fallback gpt-oss menyerap risiko itu.
  */
 
-const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+const MODELS = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
-async function callGemini(apiKey, model, payload) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const resp = await fetch(url, {
+async function callGroq(apiKey, model, messages) {
+  const resp = await fetch(GROQ_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
+    headers: {
+      'Authorization': 'Bearer ' + apiKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      temperature: 0.35,
+      max_tokens: 1100,
+      reasoning_effort: 'low'
+    })
   });
   const data = await resp.json().catch(() => ({}));
   return { ok: resp.ok, status: resp.status, data };
@@ -28,9 +41,9 @@ module.exports = async function handler(req, res) {
   }
 
   // Health probe: klien memanggil sekali saat mount untuk menentukan mode badge.
-  // ok:false berarti GEMINI_API_KEY belum dipasang — UI harus jujur menampilkan Mode lokal.
+  // ok:false berarti GROQ_API_KEY belum dipasang — UI harus jujur menampilkan Mode lokal.
   if (req.method === 'GET') {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GROQ_API_KEY;
     return res.status(200).json({
       ok: Boolean(apiKey),
       model: MODELS[0],
@@ -42,12 +55,12 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ ok: false, reason: 'METHOD_NOT_ALLOWED', message: 'Gunakan metode GET atau POST.' });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     return res.status(200).json({
       ok: false,
       reason: 'NO_API_KEY',
-      message: 'GEMINI_API_KEY belum dipasang di Environment Variables Vercel.'
+      message: 'GROQ_API_KEY belum dipasang di Environment Variables Vercel.'
     });
   }
 
@@ -117,24 +130,16 @@ ${routeContext}
 DATA LIVE APLIKASI:
 ${snapshotContext}`;
 
-    const contents = [];
+    // Format OpenAI chat: system + history (max 8) + query.
+    const messages = [{ role: 'system', content: systemInstruction }];
     history.forEach(m => {
       if (!m || !m.text) return;
-      contents.push({
-        role: m.role === 'user' ? 'user' : 'model',
-        parts: [{ text: String(m.text).slice(0, 1800) }]
+      messages.push({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: String(m.text).slice(0, 1800)
       });
     });
-    contents.push({ role: 'user', parts: [{ text: query }] });
-
-    const payload = {
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents,
-      generationConfig: {
-        temperature: 0.35,
-        maxOutputTokens: 1100
-      }
-    };
+    messages.push({ role: 'user', content: query });
 
     // usedChunks: daftar chunk yang benar-benar dikirim ke model — satu-satunya
     // sumber sah untuk daftar sitasi di sisi klien.
@@ -147,11 +152,11 @@ ${snapshotContext}`;
     let lastErr = null;
     for (let i = 0; i < MODELS.length; i++) {
       const model = MODELS[i];
-      const result = await callGemini(apiKey, model, payload);
+      const result = await callGroq(apiKey, model, messages);
       if (result.ok) {
-        const rawText = (result.data && result.data.candidates && result.data.candidates[0] &&
-          result.data.candidates[0].content && result.data.candidates[0].content.parts)
-          ? result.data.candidates[0].content.parts.map(p => p.text || '').join('\n').trim()
+        const rawText = (result.data && result.data.choices && result.data.choices[0] &&
+          result.data.choices[0].message && result.data.choices[0].message.content)
+          ? String(result.data.choices[0].message.content).trim()
           : '';
 
         if (rawText) {
@@ -177,7 +182,7 @@ ${snapshotContext}`;
     return res.status(200).json({
       ok: false,
       reason: 'API_ERROR',
-      message: 'Gagal menghubungi Gemini API: ' + (lastErr || 'unknown error')
+      message: 'Gagal menghubungi Groq API: ' + (lastErr || 'unknown error')
     });
   } catch (err) {
     return res.status(200).json({
