@@ -233,6 +233,7 @@
       <button class="menu-item" type="button" data-profile="profile">${ui.icon('user')}Profil Saya</button>
       <button class="menu-item" type="button" data-profile="settings">${ui.icon('settings')}Pengaturan</button>
       <button class="menu-item" type="button" data-profile="reset">${ui.icon('rotate-ccw')}Reset Data Demo</button>
+      <button class="menu-item danger" type="button" data-profile="clear">${ui.icon('trash-2')}Kosongkan Semua Data</button>
       <button class="menu-item danger" type="button" data-profile="logout">${ui.icon('log-out')}Keluar</button>`;
     wrap.appendChild(menu);
     ui.refreshIcons();
@@ -250,6 +251,22 @@
             onConfirm: () => {
               P.state.reset();
               ui.toast('Data berhasil dikembalikan ke kondisi awal.');
+            }
+          });
+        } else if (action === 'clear') {
+          ui.confirm({
+            title: 'Kosongkan semua data?',
+            text: 'Seluruh evidence, temuan, pengukuran, dan limbah B3 akan dihapus permanen di perangkat ini — termasuk file lampiran. Data demo tidak akan muncul kembali sampai dimuat ulang via Reset Data Demo. Tindakan ini tidak dapat dibatalkan.',
+            confirmLabel: 'Kosongkan',
+            danger: true,
+            onConfirm: () => {
+              try {
+                if (P.evidence && P.evidence.deleteRecordBlobs && P.repository) {
+                  P.state.evidenceRecords().forEach(r => P.evidence.deleteRecordBlobs(r, P.repository));
+                }
+              } catch (e) { /* blob cleanup best-effort */ }
+              P.state.reset({ empty: true });
+              ui.toast('Semua data dikosongkan. Muat data demo lagi lewat Reset Data Demo.');
             }
           });
         } else if (action === 'logout') {

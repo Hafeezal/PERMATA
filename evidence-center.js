@@ -222,7 +222,7 @@
   };
 
   function ensureInit() {
-    if (P.state && P.state.ensureEvidenceSeed) {
+    if (P.state && P.state.ensureEvidenceSeed && !(P.state.demoCleared && P.state.demoCleared())) {
       P.state.ensureEvidenceSeed(SEED_RECORDS);
       /* Pastikan seed kategori udara & sampah ikut tersedia bagi user lama */
       const cur = P.state.evidenceRecords();

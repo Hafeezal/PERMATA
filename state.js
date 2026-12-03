@@ -28,6 +28,27 @@
     };
   }
 
+  /* State kosong total untuk mode demo "input dari nol": semua record
+   * user dikosongkan, lazy-seed dinonaktifkan via flag demoCleared yang
+   * ikut ter-persist — refresh tidak membangkitkan seed kembali. */
+  function emptyState() {
+    const s = defaultState();
+    s.findings = [];
+    s.implementations = [];
+    s.measurements = [];
+    s.paramConfigs = {};
+    s.b3Records = [];
+    s.b3Types = [];
+    s.evidenceRecords = [];
+    s.uploads = [];
+    s.indicatorStatus = {};
+    s.evidenceStatus = {};
+    s.evidenceDeleted = [];
+    s.log = [];
+    s.demoCleared = true;
+    return s;
+  }
+
   function seedFindings() {
     return [
       {
@@ -350,6 +371,7 @@
   }
 
   function ensureMeasurementsSeed(seedList) {
+    if (state.demoCleared) return;
     if (!Array.isArray(state.measurements) || state.measurements.length === 0) {
       state.measurements = seedList.map(x => Object.assign({}, x));
       persist();
@@ -371,6 +393,7 @@
 
   /* ---------------- Pengelolaan Limbah B3 ---------------- */
   function ensureB3Seed(defaultTypes, defaultRecords) {
+    if (state.demoCleared) return;
     if (!Array.isArray(state.b3Types)) {
       state.b3Types = defaultTypes.map(x => Object.assign({}, x));
       persist();
@@ -435,6 +458,7 @@
 
   /* ---------------- Evidence Center Terpadu (PROPER, PERCA, ISO 14001) ---------------- */
   function ensureEvidenceSeed(seedRecords) {
+    if (state.demoCleared) return;
     if (!Array.isArray(state.evidenceRecords)) {
       state.evidenceRecords = seedRecords.map(x => Object.assign({}, x));
       persist();
@@ -521,9 +545,13 @@
     return state.settings;
   }
 
-  function reset() {
-    state = defaultState();
+  function reset(opts) {
+    state = (opts && opts.empty) ? emptyState() : defaultState();
     emit('reset');
+  }
+
+  function demoCleared() {
+    return !!state.demoCleared;
   }
 
   P.state = {
@@ -576,6 +604,7 @@
     deleteEvidenceRecord,
     settings,
     setSettings,
-    reset
+    reset,
+    demoCleared
   };
 })(window);

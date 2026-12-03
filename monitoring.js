@@ -437,6 +437,7 @@
   let detailChartInstance = null;
 
   function initSeeds() {
+    if (P.state && P.state.demoCleared && P.state.demoCleared()) return;
     if (P.state && P.state.ensureMeasurementsSeed) {
       P.state.ensureMeasurementsSeed(SEED_MEASUREMENTS);
       /* Migrasi otomatis bagi pengguna lama yang sudah menyimpan seed single-area di localStorage */
