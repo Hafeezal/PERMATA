@@ -380,6 +380,33 @@
   let isBusy = false;
   let aiStatusMode = 'ready'; // ready | gemini | local
 
+  /* Probe kesehatan /api/chat — dilakukan SEKALI, hasilnya di-cache.
+     Badge mode mencerminkan probe ini, bukan keberuntungan panggilan
+     terakhir. Mode per-jawaban tetap tercatat di field `model` pesan. */
+  let apiProbe = (location.protocol === 'http:' || location.protocol === 'https:') ? 'pending' : 'unavailable';
+  let apiProbePromise = null;
+
+  function probeApi() {
+    if (!apiProbePromise) {
+      apiProbePromise = fetch('/api/chat', { method: 'GET' })
+        .then(r => r.json())
+        .then(j => { apiProbe = (j && j.ok) ? 'ok' : 'unavailable'; })
+        .catch(() => { apiProbe = 'unavailable'; });
+    }
+    return apiProbePromise;
+  }
+
+  function modeBadgeLabel() {
+    if (apiProbe === 'ok') return 'Gemini + RAG';
+    if (apiProbe === 'unavailable') return 'Mode lokal — tanpa LLM';
+    return 'Memeriksa koneksi API…';
+  }
+
+  function refreshModeBadge(root) {
+    const el = root && root.querySelector ? root.querySelector('.ai-badge') : null;
+    if (el) el.innerHTML = ui.icon('sparkles') + ' ' + modeBadgeLabel();
+  }
+
   function initialHistory() {
     return [{
       role: 'bot',
@@ -407,11 +434,7 @@
   // 5. RENDER & MOUNT
   // ==============================================================
   function render() {
-    const badgeLabel = aiStatusMode === 'gemini'
-      ? 'Gemini AI + RAG Aktif'
-      : aiStatusMode === 'local'
-        ? 'RAG Lokal (Siap Gemini)'
-        : 'Gemini AI + RAG';
+    const badgeLabel = modeBadgeLabel();
 
     return `
       <div class="rag-container">
@@ -640,13 +663,18 @@
           const routes = (json.suggestedRoutes && json.suggestedRoutes.length)
             ? json.suggestedRoutes
             : inferSuggestedRoutes(cleanQ);
+          // Sitasi hanya dari chunk yang benar-benar dikirim ke model (usedChunks),
+          // bukan dari daftar match sebelum-request di klien.
+          const answerCitations = Array.isArray(json.usedChunks)
+            ? json.usedChunks.map(c => ({ id: c.id || '', label: c.reference || '', title: c.title || '' }))
+            : citations;
           botReply = {
             role: 'bot',
             time: 'Baru saja',
             model: 'Gemini AI + RAG',
             plainText: json.answer,
             html: mdToHtml(json.answer),
-            citations,
+            citations: answerCitations,
             suggestedRoutes: routes,
             deepLinks,
             recommendation: matchedDocs[0] ? ('Evidence terkait: ' + matchedDocs[0].evidenceRequired) : ''
@@ -677,6 +705,8 @@
   }
 
   function mount(root) {
+    probeApi().then(() => refreshModeBadge(root));
+
     const form = root.querySelector('#ragInputForm');
     const input = root.querySelector('#ragQueryInput');
     if (form && input) {

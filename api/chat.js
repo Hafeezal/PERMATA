@@ -1,8 +1,11 @@
 /* PERMATA - Vercel Serverless Function untuk AI Regulatory Assistant (Gemini API + RAG)
  * Menyimpan GEMINI_API_KEY secara aman di Environment Variables Vercel.
+ *
+ * Model dipin 2026-12-03: gemini-3.1-flash-lite (primer) + gemini-3.5-flash-lite
+ * (fallback). Keluarga gemini-2.5-* sudah legacy — jangan kembalikan ke sini.
  */
 
-const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
 
 async function callGemini(apiKey, model, payload) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -17,14 +20,26 @@ async function callGemini(apiKey, model, payload) {
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
+
+  // Health probe: klien memanggil sekali saat mount untuk menentukan mode badge.
+  // ok:false berarti GEMINI_API_KEY belum dipasang — UI harus jujur menampilkan Mode lokal.
+  if (req.method === 'GET') {
+    const apiKey = process.env.GEMINI_API_KEY;
+    return res.status(200).json({
+      ok: Boolean(apiKey),
+      model: MODELS[0],
+      reason: apiKey ? undefined : 'NO_API_KEY'
+    });
+  }
+
   if (req.method !== 'POST') {
-    return res.status(405).json({ ok: false, reason: 'METHOD_NOT_ALLOWED', message: 'Gunakan metode POST.' });
+    return res.status(405).json({ ok: false, reason: 'METHOD_NOT_ALLOWED', message: 'Gunakan metode GET atau POST.' });
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
@@ -121,6 +136,14 @@ ${snapshotContext}`;
       }
     };
 
+    // usedChunks: daftar chunk yang benar-benar dikirim ke model — satu-satunya
+    // sumber sah untuk daftar sitasi di sisi klien.
+    const usedChunks = chunks.map(c => ({
+      id: c.id || null,
+      title: c.title || '',
+      reference: c.reference || ''
+    }));
+
     let lastErr = null;
     for (let i = 0; i < MODELS.length; i++) {
       const model = MODELS[i];
@@ -143,7 +166,8 @@ ${snapshotContext}`;
             ok: true,
             answer: cleanText,
             suggestedRoutes,
-            model
+            model,
+            usedChunks
           });
         }
       }
